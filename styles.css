@@ -1,8 +1,38 @@
-/*
+/* ---------- Points ---------- */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+/* A point is a tiny text node; draw it as a solid dot. */
+.canvas-node.mapsidian-point .canvas-node-container {
+	border-radius: 50%;
+	border: none;
+	background-color: var(--interactive-accent);
+	box-shadow: 0 0 0 1px var(--background-primary);
+}
 
-If your plugin does not need CSS, delete this file.
+.canvas-node.mapsidian-point.is-themed .canvas-node-container {
+	background-color: rgb(var(--canvas-color));
+}
 
-*/
+.canvas-node.mapsidian-point .canvas-node-content,
+.canvas-node.mapsidian-point .canvas-node-label {
+	display: none;
+}
+
+.canvas-node.mapsidian-point.is-focused .canvas-node-container,
+.canvas-node.mapsidian-point.is-selected .canvas-node-container {
+	box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 4px var(--background-primary);
+}
+
+/* Points are too small for resize handles to be useful. */
+.canvas-node.mapsidian-point .canvas-node-resizer {
+	display: none;
+}
+
+/* Placement mode */
+.mapsidian-is-placing-points .canvas-background,
+.mapsidian-is-placing-points.canvas-wrapper {
+	cursor: crosshair;
+}
+
+.canvas-card-menu-button.mapsidian-point-button.is-active {
+	color: var(--interactive-accent);
+}
