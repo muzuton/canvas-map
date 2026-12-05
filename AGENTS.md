@@ -1,7 +1,9 @@
-# Obsidian community plugin
+# MapSidian (Obsidian community plugin)
 
 ## Project overview
 
+- MapSidian extends Obsidian's core Canvas. See `README.md` for the code layout: features live in `src/features/` and implement `CanvasFeature`; all internal Canvas API access goes through `src/canvas/`.
+- MapSidian data is stored in `.canvas` files as extra `mapsidian` keys on standard JSON Canvas nodes/edges, so files stay readable by core Canvas.
 - Target: Obsidian Community Plugin (TypeScript → bundled JavaScript).
 - Entry point: `src/main.ts` compiled to `main.js` and loaded by Obsidian.
 - Required release artifacts: `main.js`, `manifest.json`, and optional `styles.css`.

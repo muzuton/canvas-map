@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-sample-plugin",
-	"version": "1.0.0",
-	"description": "This is a sample plugin for Obsidian (https://obsidian.md)",
+	"name": "mapsidian",
+	"version": "0.1.0",
+	"description": "An Obsidian plugin that extends Canvas with map-making tools.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
