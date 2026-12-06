@@ -1,38 +1,100 @@
-/* ---------- Points ---------- */
+/* ---------- Tools ---------- */
 
-/* A point is a tiny text node; draw it as a solid dot. */
-.canvas-node.mapsidian-point .canvas-node-container {
-	border-radius: 50%;
-	border: none;
-	background-color: var(--interactive-accent);
-	box-shadow: 0 0 0 1px var(--background-primary);
+.mapsidian-tool-active .canvas-background,
+.canvas-wrapper.mapsidian-tool-active {
+	cursor: crosshair;
 }
 
-.canvas-node.mapsidian-point.is-themed .canvas-node-container {
-	background-color: rgb(var(--canvas-color));
+.canvas-card-menu-button.mapsidian-tool-button.is-active {
+	color: var(--interactive-accent);
+	background-color: var(--background-modifier-hover);
+}
+
+/* ---------- Points ---------- */
+
+/*
+ * A point is a small text node. We hide the card and draw a dot (or, for a
+ * linked point, a note symbol) centred in the node's box.
+ */
+.canvas-node.mapsidian-point .canvas-node-container {
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	contain: none;
+	overflow: visible;
 }
 
 .canvas-node.mapsidian-point .canvas-node-content,
+.canvas-node.mapsidian-point .canvas-node-content-blocker,
+.canvas-node.mapsidian-point .canvas-node-placeholder,
 .canvas-node.mapsidian-point .canvas-node-label {
 	display: none;
 }
 
-.canvas-node.mapsidian-point.is-focused .canvas-node-container,
-.canvas-node.mapsidian-point.is-selected .canvas-node-container {
-	box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 4px var(--background-primary);
+.mapsidian-point-dot {
+	/*
+	 * Canvas sets --zoom-multiplier to sqrt(1 / zoom). Scaling by it when
+	 * zoomed out makes points shrink slower than the map, like map markers.
+	 */
+	--mapsidian-dot-scale: max(1, var(--zoom-multiplier, 1));
+	--mapsidian-dot-size: calc(var(--mapsidian-point-size, 16px) * var(--mapsidian-dot-scale));
+	--mapsidian-dot-color: var(--interactive-accent);
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: var(--mapsidian-dot-size);
+	height: var(--mapsidian-dot-size);
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: var(--mapsidian-dot-color);
+	box-shadow: 0 0 0 calc(1.5px * var(--mapsidian-dot-scale)) var(--background-primary);
 }
 
-/* Points are too small for resize handles to be useful. */
-.canvas-node.mapsidian-point .canvas-node-resizer {
+.canvas-node.mapsidian-point.is-themed .mapsidian-point-dot {
+	--mapsidian-dot-color: rgb(var(--canvas-color));
+}
+
+.canvas-node.mapsidian-point.is-selected .mapsidian-point-dot,
+.canvas-node.mapsidian-point.is-focused .mapsidian-point-dot {
+	box-shadow:
+		0 0 0 calc(2px * var(--mapsidian-dot-scale)) var(--background-primary),
+		0 0 0 calc(4px * var(--mapsidian-dot-scale)) var(--color-accent);
+}
+
+/* Linked point: a slightly larger badge with the note symbol. */
+.canvas-node.mapsidian-point.is-linked .mapsidian-point-dot {
+	--mapsidian-dot-size: calc(var(--mapsidian-point-size, 16px) * 1.75 * var(--mapsidian-dot-scale));
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-on-accent);
+	cursor: pointer;
+}
+
+.canvas-node.mapsidian-point.is-linked .mapsidian-point-dot svg {
+	width: 62%;
+	height: 62%;
+	stroke-width: 2.25;
+}
+
+.canvas-node.mapsidian-point.is-unresolved .mapsidian-point-dot {
+	--mapsidian-dot-color: var(--background-modifier-border);
+	color: var(--text-muted);
+}
+
+/*
+ * Points keep their size: when the resize/connect overlay is over a point,
+ * hide the corner handles and make the edge handles ignore the mouse. The
+ * connection points inside them stay usable, so lines can start at a point.
+ */
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer {
+	pointer-events: none;
+	cursor: default;
+}
+
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='topleft'],
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='topright'],
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='bottomleft'],
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='bottomright'] {
 	display: none;
-}
-
-/* Placement mode */
-.mapsidian-is-placing-points .canvas-background,
-.mapsidian-is-placing-points.canvas-wrapper {
-	cursor: crosshair;
-}
-
-.canvas-card-menu-button.mapsidian-point-button.is-active {
-	color: var(--interactive-accent);
 }
