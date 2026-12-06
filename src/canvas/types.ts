@@ -7,7 +7,7 @@
  * Keep all access to these objects inside `src/canvas/` so that a future
  * Obsidian change only needs fixing in one place.
  */
-import type { ItemView } from 'obsidian';
+import type { ItemView, TFile } from 'obsidian';
 import type { AllCanvasNodeData, CanvasData, CanvasEdgeData } from 'obsidian/canvas';
 
 export interface Position {
@@ -19,6 +19,9 @@ export interface CanvasNode {
 	id: string;
 	canvas: Canvas;
 	nodeEl: HTMLElement;
+	/** The node's box; core Canvas listens for pointer events here. */
+	containerEl?: HTMLElement;
+	color: string;
 	x: number;
 	y: number;
 	width: number;
@@ -34,7 +37,15 @@ export interface CanvasEdge {
 	getData(): CanvasEdgeData;
 }
 
+/** The hover/selection overlay that holds resize handles and connection points. */
+export interface CanvasNodeInteractionLayer {
+	interactionEl: HTMLElement;
+	target: CanvasNode | null;
+}
+
 export interface Canvas {
+	view?: { file?: TFile | null };
+	nodeInteractionLayer?: CanvasNodeInteractionLayer;
 	nodes: Map<string, CanvasNode>;
 	edges: Map<string, CanvasEdge>;
 	selection: Set<CanvasNode | CanvasEdge>;
@@ -52,7 +63,7 @@ export interface Canvas {
 	importData?(data: Pick<CanvasData, 'nodes' | 'edges'>, clearCanvas?: boolean): void;
 	createTextNode?(options: Record<string, unknown>): CanvasNode;
 	pushHistory?(data: CanvasData): void;
-	requestSave(): void;
+	requestSave: (this: Canvas) => void;
 	posFromEvt(event: MouseEvent): Position;
 	posCenter?(): Position;
 	deselectAll?(): void;
