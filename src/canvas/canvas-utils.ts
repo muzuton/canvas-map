@@ -1,4 +1,4 @@
-import type { App, View, WorkspaceLeaf } from 'obsidian';
+import type { App, EventRef, Menu, View, WorkspaceLeaf } from 'obsidian';
 import type { AllCanvasNodeData } from 'obsidian/canvas';
 import type { Canvas, CanvasNode, CanvasView, Position } from './types';
 import { randomId } from '../utils/id';
@@ -79,4 +79,36 @@ export function addNodeToCanvas(
 	canvas.pushHistory?.(canvas.getData());
 	canvas.requestSave();
 	return canvas.nodes.get(full.id) ?? null;
+}
+
+/** Replaces a node's data, records an undo step and saves. */
+export function updateNodeData(node: CanvasNode, data: AllCanvasNodeData): void {
+	const { canvas } = node;
+	node.setData({ ...data, id: node.id });
+	canvas.pushHistory?.(canvas.getData());
+	canvas.requestSave();
+}
+
+/** The selected nodes, in no particular order. */
+export function getSelectedNodes(canvas: Canvas): CanvasNode[] {
+	return Array.from(canvas.selection).filter((el): el is CanvasNode => 'nodeEl' in el);
+}
+
+/** Path of the `.canvas` file shown by this canvas, or '' if unknown. */
+export function getCanvasFilePath(canvas: Canvas): string {
+	return canvas.view?.file?.path ?? '';
+}
+
+/**
+ * Listens for the right-click menu of a canvas node (an internal workspace
+ * event that the public typings don't list). Pass the result to registerEvent.
+ */
+export function onCanvasNodeMenu(
+	app: App,
+	callback: (menu: Menu, node: CanvasNode) => void,
+): EventRef {
+	const workspace = app.workspace as unknown as {
+		on(name: 'canvas:node-menu', cb: (menu: Menu, node: CanvasNode) => void): EventRef;
+	};
+	return workspace.on('canvas:node-menu', callback);
 }

@@ -1,37 +1,61 @@
-import { Notice, setIcon, setTooltip } from 'obsidian';
+import { Notice, type Menu, type TFile } from 'obsidian';
 import type MapSidianPlugin from '../../main';
 import type { CanvasFeature } from '../feature';
+import type { CanvasTool } from '../../tools/tool';
 import type { Canvas, CanvasNode, Position } from '../../canvas/types';
 import {
 	addNodeToCanvas,
 	getActiveCanvas,
+	getCanvasFilePath,
 	getNodeData,
+	getSelectedNodes,
 	getViewportCenter,
+	onCanvasNodeMenu,
+	updateNodeData,
 } from '../../canvas/canvas-utils';
-import { createPointData, isPointData } from './point-data';
+import { FileSuggestModal } from '../../ui/file-suggest-modal';
+import {
+	createPointData,
+	getPointLink,
+	isPointData,
+	withPointLink,
+} from './point-data';
+import { DOT_CLASS, POINT_CLASS, renderPoint, resolvePointLink } from './point-renderer';
 
-const POINT_CLASS = 'mapsidian-point';
-const PLACING_CLASS = 'mapsidian-is-placing-points';
-const BUTTON_CLASS = 'mapsidian-point-button';
+const TARGET_CLASS = 'mapsidian-target-is-point';
+/** Max pointer travel, in screen pixels, for a press to count as a click. */
+const CLICK_SLOP = 4;
 
 /**
  * Points: small round markers on the canvas.
  *
+ * - "Place points" tool (toolbar button or command): click empty canvas space
+ *   to drop a point; Escape stops.
  * - Command "Add point at center of view".
- * - Point placement mode (command or toolbar button): click empty canvas
- *   space to drop a point there; press Escape to stop.
- * - Points are stored as tiny text nodes tagged `"mapsidian":{"type":"point"}`
- *   and drawn as dots by `styles.css`. Use the core colour picker to colour them.
+ * - A point can be linked to a note: double-click it (or use its right-click
+ *   menu) to choose a note. It then shows a small symbol; clicking the symbol
+ *   opens the note. "Remove note link" turns it back into a plain dot.
+ * - Points keep a fixed size and grow slightly when you zoom out, like map
+ *   markers. Use the core color picker to color them.
  */
 export class PointsFeature implements CanvasFeature {
 	readonly id = 'points';
 
 	private plugin!: MapSidianPlugin;
-	private placing = false;
-	private canvases = new Set<Canvas>();
+
+	private readonly placeTool: CanvasTool = {
+		id: 'points',
+		name: 'Place points',
+		icon: 'circle-dot',
+		onEmptySpacePointerDown: (canvas, evt) => {
+			this.addPoint(canvas, canvas.posFromEvt(evt));
+			return true;
+		},
+	};
 
 	onload(plugin: MapSidianPlugin): void {
 		this.plugin = plugin;
+		plugin.tools.register(this.placeTool);
 
 		plugin.addCommand({
 			id: 'add-point-at-center',
@@ -45,96 +69,213 @@ export class PointsFeature implements CanvasFeature {
 		});
 
 		plugin.addCommand({
-			id: 'toggle-point-placement',
-			name: 'Toggle point placement mode',
+			id: 'link-point-to-note',
+			name: 'Link selected point to a note',
 			checkCallback: (checking) => {
-				if (!getActiveCanvas(plugin.app) && !this.placing) return false;
-				if (!checking) this.setPlacing(!this.placing);
+				const node = this.getSelectedPoint();
+				if (!node) return false;
+				if (!checking) this.chooseLink(node);
 				return true;
 			},
 		});
 
-		plugin.registerDomEvent(activeDocument, 'keydown', (evt) => {
-			if (this.placing && evt.key === 'Escape') this.setPlacing(false);
+		plugin.addCommand({
+			id: 'unlink-point',
+			name: 'Turn selected point back into a plain dot',
+			checkCallback: (checking) => {
+				const node = this.getSelectedPoint();
+				if (!node || !this.getLink(node)) return false;
+				if (!checking) this.setLink(node, null);
+				return true;
+			},
 		});
-	}
 
-	onunload(): void {
-		this.setPlacing(false, true);
+		plugin.registerEvent(
+			onCanvasNodeMenu(plugin.app, (menu, node) => this.addNodeMenuItems(menu, node)),
+		);
+
+		// Re-check linked points when notes are created, renamed or deleted.
+		plugin.registerEvent(
+			plugin.app.metadataCache.on('resolved', () => plugin.canvasManager.refreshAll()),
+		);
 	}
 
 	attachCanvas(canvas: Canvas): () => void {
-		this.canvases.add(canvas);
-		const { wrapperEl } = canvas;
+		const cleanups: (() => void)[] = [];
 
-		// In placement mode, a click on empty canvas space drops a point.
+		// A click (press and release without dragging) on a linked point's
+		// symbol opens the note. Dragging still moves the point as usual.
+		let down: { x: number; y: number; node: CanvasNode } | null = null;
 		const onPointerDown = (evt: PointerEvent) => {
-			if (!this.placing || evt.button !== 0 || canvas.readonly) return;
-			const target = evt.target as HTMLElement | null;
-			if (!target || !this.isEmptyCanvasSpace(target)) return;
+			down = null;
+			if (evt.button !== 0) return;
+			const node = this.pointFromEvent(canvas, evt);
+			const onDot = !!(evt.target as HTMLElement | null)?.closest(`.${DOT_CLASS}`);
+			if (node && onDot && this.getLink(node)) down = { x: evt.clientX, y: evt.clientY, node };
+		};
+		const onPointerUp = (evt: PointerEvent) => {
+			const start = down;
+			down = null;
+			if (!start || evt.button !== 0) return;
+			if (Math.hypot(evt.clientX - start.x, evt.clientY - start.y) > CLICK_SLOP) return;
+			this.openLink(start.node, evt);
+		};
+		const onDblClick = (evt: MouseEvent) => {
+			const node = this.pointFromEvent(canvas, evt);
+			if (!node) return;
+			// Stop core Canvas from opening the text editor on the point.
 			evt.preventDefault();
 			evt.stopPropagation();
-			this.addPoint(canvas, canvas.posFromEvt(evt));
+			// A linked point already opened its note on the first click.
+			if (!this.getLink(node) && !canvas.readonly) this.chooseLink(node);
 		};
-		wrapperEl.addEventListener('pointerdown', onPointerDown, { capture: true });
-		wrapperEl.toggleClass(PLACING_CLASS, this.placing);
+		canvas.wrapperEl.addEventListener('pointerdown', onPointerDown, { capture: true });
+		canvas.wrapperEl.addEventListener('pointerup', onPointerUp, { capture: true });
+		canvas.wrapperEl.addEventListener('dblclick', onDblClick, { capture: true });
+		cleanups.push(() => {
+			canvas.wrapperEl.removeEventListener('pointerdown', onPointerDown, { capture: true });
+			canvas.wrapperEl.removeEventListener('pointerup', onPointerUp, { capture: true });
+			canvas.wrapperEl.removeEventListener('dblclick', onDblClick, { capture: true });
+		});
 
-		const button = this.addToolbarButton(canvas);
+		// Tag the resize/connect overlay when it is over a point, so styles.css
+		// can turn off resizing (points keep their size) but keep connections.
+		const layer = canvas.nodeInteractionLayer;
+		if (layer?.interactionEl) {
+			const update = () => {
+				const target = layer.target;
+				layer.interactionEl.toggleClass(
+					TARGET_CLASS,
+					!!target && isPointData(getNodeData(target)),
+				);
+			};
+			const observer = new MutationObserver(update);
+			observer.observe(layer.interactionEl, { attributes: true, attributeFilter: ['style'] });
+			cleanups.push(() => {
+				observer.disconnect();
+				layer.interactionEl.removeClass(TARGET_CLASS);
+			});
+		}
 
 		return () => {
-			wrapperEl.removeEventListener('pointerdown', onPointerDown, { capture: true });
-			wrapperEl.removeClass(PLACING_CLASS);
-			button?.remove();
-			for (const node of canvas.nodes.values()) node.nodeEl?.removeClass(POINT_CLASS);
-			this.canvases.delete(canvas);
+			cleanups.forEach((fn) => fn());
+			for (const node of canvas.nodes.values()) {
+				node.nodeEl?.removeClass(POINT_CLASS, 'is-linked', 'is-unresolved');
+				node.nodeEl?.querySelector(`.${DOT_CLASS}`)?.remove();
+			}
 		};
 	}
 
 	decorateNode(node: CanvasNode): void {
-		if (!node.nodeEl) return;
-		const isPoint = isPointData(getNodeData(node));
-		node.nodeEl.toggleClass(POINT_CLASS, isPoint);
+		const data = getNodeData(node);
+		// A point is always square; undo any resize that slipped through.
+		if (isPointData(data) && Math.abs(node.width - node.height) > 0.5) {
+			const size = Math.min(node.width, node.height);
+			updateNodeData(node, {
+				...data,
+				x: Math.round(node.x + (node.width - size) / 2),
+				y: Math.round(node.y + (node.height - size) / 2),
+				width: size,
+				height: size,
+			});
+		}
+		renderPoint(this.plugin.app, node);
 	}
 
 	addPoint(canvas: Canvas, center: Position): void {
 		const { pointSize, pointColor } = this.plugin.settings;
 		const node = addNodeToCanvas(canvas, createPointData(center, pointSize, pointColor));
-		if (node) this.decorateNode(node);
+		if (node) renderPoint(this.plugin.app, node);
 	}
 
-	private setPlacing(placing: boolean, silent = false): void {
-		if (this.placing === placing) return;
-		this.placing = placing;
-		for (const canvas of this.canvases) {
-			canvas.wrapperEl.toggleClass(PLACING_CLASS, placing);
-			canvas.cardMenuEl
-				?.querySelector(`.${BUTTON_CLASS}`)
-				?.toggleClass('is-active', placing);
+	private addNodeMenuItems(menu: Menu, node: CanvasNode): void {
+		const data = getNodeData(node);
+		if (!isPointData(data) || node.canvas.readonly) return;
+		const linked = !!getPointLink(data);
+
+		if (linked) {
+			menu.addItem((item) =>
+				item
+					.setSection('mapsidian')
+					.setTitle('Open linked note')
+					.setIcon('file-text')
+					.onClick(() => this.openLink(node)),
+			);
 		}
-		if (!silent) {
-			new Notice(
-				placing
-					? 'Point placement on: click the canvas to add points, press Escape to stop.'
-					: 'Point placement off.',
+		menu.addItem((item) =>
+			item
+				.setSection('mapsidian')
+				.setTitle(linked ? 'Change linked note…' : 'Link to note…')
+				.setIcon('link')
+				.onClick(() => this.chooseLink(node)),
+		);
+		if (linked) {
+			menu.addItem((item) =>
+				item
+					.setSection('mapsidian')
+					.setTitle('Turn back into dot')
+					.setIcon('circle-dot')
+					.onClick(() => this.setLink(node, null)),
 			);
 		}
 	}
 
-	/** True when the pointer is on the canvas background, not on a node or control. */
-	private isEmptyCanvasSpace(target: HTMLElement): boolean {
-		return !target.closest(
-			'.canvas-node, .canvas-edges path, .canvas-controls, .canvas-card-menu, .canvas-menu-container, .menu, input, textarea, button',
-		);
+	private chooseLink(node: CanvasNode): void {
+		const canvasPath = getCanvasFilePath(node.canvas);
+		new FileSuggestModal(
+			this.plugin.app,
+			(file) => this.setLink(node, file),
+			canvasPath,
+		).open();
 	}
 
-	private addToolbarButton(canvas: Canvas): HTMLElement | null {
-		const menu = canvas.cardMenuEl;
-		if (!menu) return null;
-		const button = menu.createDiv({ cls: ['canvas-card-menu-button', BUTTON_CLASS] });
-		setIcon(button, 'circle-dot');
-		setTooltip(button, 'Place points', { placement: 'top' });
-		button.toggleClass('is-active', this.placing);
-		button.addEventListener('click', () => this.setPlacing(!this.placing));
-		return button;
+	private setLink(node: CanvasNode, file: TFile | null): void {
+		const data = getNodeData(node);
+		if (!isPointData(data)) return;
+		const linktext = file
+			? this.plugin.app.metadataCache.fileToLinktext(file, getCanvasFilePath(node.canvas), true)
+			: null;
+		updateNodeData(node, withPointLink(data, linktext));
+		renderPoint(this.plugin.app, node);
+	}
+
+	private openLink(node: CanvasNode, evt?: MouseEvent): void {
+		const data = getNodeData(node);
+		if (!isPointData(data)) return;
+		const link = getPointLink(data);
+		if (!link) return;
+		if (!resolvePointLink(this.plugin.app, node, data)) {
+			new Notice(`Note not found: ${link}`);
+			return;
+		}
+		// Ctrl/Cmd-click opens in a split; otherwise use the setting. Opening in
+		// the same tab would replace the canvas, so the default is a new tab.
+		const mod = !!evt && (evt.ctrlKey || evt.metaKey);
+		const target = mod ? 'split' : this.plugin.settings.openLinksIn;
+		const leaf =
+			target === 'same' ? false : target === 'split' ? ('split' as const) : ('tab' as const);
+		void this.plugin.app.workspace.openLinkText(link, getCanvasFilePath(node.canvas), leaf);
+	}
+
+	private getLink(node: CanvasNode): string | null {
+		const data = getNodeData(node);
+		return isPointData(data) ? getPointLink(data) : null;
+	}
+
+	private getSelectedPoint(): CanvasNode | null {
+		const canvas = getActiveCanvas(this.plugin.app);
+		if (!canvas || canvas.readonly) return null;
+		const selected = getSelectedNodes(canvas);
+		const node = selected.length === 1 ? selected[0] : undefined;
+		return node && isPointData(getNodeData(node)) ? node : null;
+	}
+
+	private pointFromEvent(canvas: Canvas, evt: MouseEvent): CanvasNode | null {
+		const nodeEl = (evt.target as HTMLElement | null)?.closest<HTMLElement>(`.${POINT_CLASS}`);
+		if (!nodeEl) return null;
+		for (const node of canvas.nodes.values()) {
+			if (node.nodeEl === nodeEl) return node;
+		}
+		return null;
 	}
 }

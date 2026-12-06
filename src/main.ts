@@ -2,17 +2,21 @@ import { Plugin } from 'obsidian';
 import { CanvasManager } from './canvas/canvas-manager';
 import type { CanvasFeature } from './features/feature';
 import { createFeatures } from './features';
+import { ToolManager } from './tools/tool-manager';
 import { DEFAULT_SETTINGS, MapSidianSettings, MapSidianSettingTab } from './settings';
 
 export default class MapSidianPlugin extends Plugin {
 	settings!: MapSidianSettings;
 	canvasManager!: CanvasManager;
+	tools!: ToolManager;
 	private features: CanvasFeature[] = [];
 
 	async onload() {
 		await this.loadSettings();
 
-		this.features = createFeatures();
+		this.tools = new ToolManager();
+		// The tool manager goes first so features can register tools in onload.
+		this.features = [this.tools, ...createFeatures()];
 		for (const feature of this.features) feature.onload?.(this);
 
 		this.canvasManager = new CanvasManager(this, this.features);
