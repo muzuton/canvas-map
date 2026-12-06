@@ -21,11 +21,16 @@ import {
 	isPointData,
 	withPointLink,
 } from './point-data';
-import { DOT_CLASS, POINT_CLASS, renderPoint, resolvePointLink } from './point-renderer';
+import {
+	DOT_CLASS,
+	POINT_ACTIONS_CLASS,
+	POINT_CLASS,
+	renderPoint,
+	resolvePointLink,
+	type PointActions,
+} from './point-renderer';
 
 const TARGET_CLASS = 'mapsidian-target-is-point';
-/** Max pointer travel, in screen pixels, for a press to count as a click. */
-const CLICK_SLOP = 4;
 
 /**
  * Points: small round markers on the canvas.
@@ -43,6 +48,13 @@ export class PointsFeature implements CanvasFeature {
 	readonly id = 'points';
 
 	private plugin!: MapSidianPlugin;
+
+	/** The dot's own controls call back into this feature. */
+	private readonly actions: PointActions = {
+		chooseLink: (node) => this.chooseLink(node),
+		openLink: (node, evt) => this.openLink(node, evt),
+		unlink: (node) => this.setLink(node, null),
+	};
 
 	private readonly placeTool: CanvasTool = {
 		id: 'points',
@@ -112,40 +124,8 @@ export class PointsFeature implements CanvasFeature {
 	attachCanvas(canvas: Canvas): () => void {
 		const cleanups: (() => void)[] = [];
 
-		// A click (press and release without dragging) on a linked point's
-		// symbol opens the note. Dragging still moves the point as usual.
-		let down: { x: number; y: number; node: CanvasNode } | null = null;
-		const onPointerDown = (evt: PointerEvent) => {
-			down = null;
-			if (evt.button !== 0) return;
-			const node = this.pointFromEvent(canvas, evt);
-			const onDot = !!(evt.target as HTMLElement | null)?.closest(`.${DOT_CLASS}`);
-			if (node && onDot && this.getLink(node)) down = { x: evt.clientX, y: evt.clientY, node };
-		};
-		const onPointerUp = (evt: PointerEvent) => {
-			const start = down;
-			down = null;
-			if (!start || evt.button !== 0) return;
-			if (Math.hypot(evt.clientX - start.x, evt.clientY - start.y) > CLICK_SLOP) return;
-			this.openLink(start.node, evt);
-		};
-		const onDblClick = (evt: MouseEvent) => {
-			const node = this.pointFromEvent(canvas, evt);
-			if (!node) return;
-			// Stop core Canvas from opening the text editor on the point.
-			evt.preventDefault();
-			evt.stopPropagation();
-			// A linked point already opened its note on the first click.
-			if (!this.getLink(node) && !canvas.readonly) this.chooseLink(node);
-		};
-		canvas.wrapperEl.addEventListener('pointerdown', onPointerDown, { capture: true });
-		canvas.wrapperEl.addEventListener('pointerup', onPointerUp, { capture: true });
-		canvas.wrapperEl.addEventListener('dblclick', onDblClick, { capture: true });
-		cleanups.push(() => {
-			canvas.wrapperEl.removeEventListener('pointerdown', onPointerDown, { capture: true });
-			canvas.wrapperEl.removeEventListener('pointerup', onPointerUp, { capture: true });
-			canvas.wrapperEl.removeEventListener('dblclick', onDblClick, { capture: true });
-		});
+		// Click, double-click and right-click are handled by each dot itself
+		// (see point-renderer.ts), so they keep working when Canvas swaps its DOM.
 
 		// Tag the resize/connect overlay when it is over a point, so styles.css
 		// can turn off resizing (points keep their size) but keep connections.
@@ -171,6 +151,7 @@ export class PointsFeature implements CanvasFeature {
 			for (const node of canvas.nodes.values()) {
 				node.nodeEl?.removeClass(POINT_CLASS, 'is-linked', 'is-unresolved');
 				node.nodeEl?.querySelector(`.${DOT_CLASS}`)?.remove();
+				node.nodeEl?.querySelector(`.${POINT_ACTIONS_CLASS}`)?.remove();
 			}
 		};
 	}
@@ -188,13 +169,13 @@ export class PointsFeature implements CanvasFeature {
 				height: size,
 			});
 		}
-		renderPoint(this.plugin.app, node);
+		renderPoint(this.plugin.app, node, this.actions);
 	}
 
 	addPoint(canvas: Canvas, center: Position): void {
 		const { pointSize, pointColor } = this.plugin.settings;
 		const node = addNodeToCanvas(canvas, createPointData(center, pointSize, pointColor));
-		if (node) renderPoint(this.plugin.app, node);
+		if (node) renderPoint(this.plugin.app, node, this.actions);
 	}
 
 	private addNodeMenuItems(menu: Menu, node: CanvasNode): void {
@@ -230,19 +211,25 @@ export class PointsFeature implements CanvasFeature {
 	}
 
 	private chooseLink(node: CanvasNode): void {
-		const canvasPath = getCanvasFilePath(node.canvas);
-		new FileSuggestModal(
-			this.plugin.app,
-			(file) => this.setLink(node, file),
-			canvasPath,
-		).open();
+		try {
+			const canvasPath = node.canvas ? getCanvasFilePath(node.canvas) : '';
+			new FileSuggestModal(
+				this.plugin.app,
+				(file) => this.setLink(node, file),
+				canvasPath,
+			).open();
+		} catch (error) {
+			console.error('MapSidian: could not open the note picker', error);
+			new Notice('Could not open the note picker. See the developer console.');
+		}
 	}
 
 	private setLink(node: CanvasNode, file: TFile | null): void {
 		const data = getNodeData(node);
 		if (!isPointData(data)) return;
+		const canvasPath = node.canvas ? getCanvasFilePath(node.canvas) : '';
 		const linktext = file
-			? this.plugin.app.metadataCache.fileToLinktext(file, getCanvasFilePath(node.canvas), true)
+			? this.plugin.app.metadataCache.fileToLinktext(file, canvasPath, true)
 			: null;
 		updateNodeData(node, withPointLink(data, linktext, file?.path ?? null));
 		renderPoint(this.plugin.app, node);
@@ -268,19 +255,18 @@ export class PointsFeature implements CanvasFeature {
 	private openLink(node: CanvasNode, evt?: MouseEvent): void {
 		const data = getNodeData(node);
 		if (!isPointData(data)) return;
-		const link = getPointLink(data);
-		if (!link) return;
-		if (!resolvePointLink(this.plugin.app, node, data)) {
-			new Notice(`Note not found: ${link}`);
+		const file = resolvePointLink(this.plugin.app, node, data);
+		if (!file) {
+			new Notice(`Note not found: ${getPointLink(data) ?? ''}`);
 			return;
 		}
 		// Ctrl/Cmd-click opens in a split; otherwise use the setting. Opening in
 		// the same tab would replace the canvas, so the default is a new tab.
 		const mod = !!evt && (evt.ctrlKey || evt.metaKey);
 		const target = mod ? 'split' : this.plugin.settings.openLinksIn;
-		const leaf =
-			target === 'same' ? false : target === 'split' ? ('split' as const) : ('tab' as const);
-		void this.plugin.app.workspace.openLinkText(link, getCanvasFilePath(node.canvas), leaf);
+		const { workspace } = this.plugin.app;
+		const leaf = target === 'same' ? workspace.getLeaf(false) : workspace.getLeaf(target);
+		void leaf.openFile(file, { active: true });
 	}
 
 	private getLink(node: CanvasNode): string | null {
@@ -296,12 +282,4 @@ export class PointsFeature implements CanvasFeature {
 		return node && isPointData(getNodeData(node)) ? node : null;
 	}
 
-	private pointFromEvent(canvas: Canvas, evt: MouseEvent): CanvasNode | null {
-		const nodeEl = (evt.target as HTMLElement | null)?.closest<HTMLElement>(`.${POINT_CLASS}`);
-		if (!nodeEl) return null;
-		for (const node of canvas.nodes.values()) {
-			if (node.nodeEl === nodeEl) return node;
-		}
-		return null;
-	}
 }

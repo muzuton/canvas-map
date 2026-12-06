@@ -179,3 +179,59 @@
 	stroke-linejoin: round;
 	opacity: 0.85;
 }
+
+/*
+ * Point controls: a link button (and, for linked points, an unlink button)
+ * that appears when the point is hovered or selected. All points stay dots;
+ * these sit just outside the dot so they never cover it.
+ */
+.mapsidian-point-actions {
+	position: absolute;
+	top: -14px;
+	right: -14px;
+	display: flex;
+	gap: 2px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 80ms ease-in;
+	z-index: 3;
+}
+
+.canvas-node.mapsidian-point:hover .mapsidian-point-actions,
+.canvas-node.mapsidian-point.is-selected .mapsidian-point-actions,
+.canvas-node.mapsidian-point.is-focused .mapsidian-point-actions {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.mapsidian-point-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.mapsidian-point-action:hover {
+	color: var(--text-normal);
+}
+
+.mapsidian-point-action svg {
+	width: 12px;
+	height: 12px;
+}
+
+/* Only linked points show "turn back into dot". */
+.mapsidian-point-action.is-unlink {
+	display: none;
+}
+
+.canvas-node.mapsidian-point.is-linked .mapsidian-point-action.is-unlink {
+	display: flex;
+}
