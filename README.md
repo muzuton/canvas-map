@@ -36,13 +36,15 @@ Small round markers you can place anywhere on a canvas.
 MapSidian keeps `.canvas` files valid [JSON Canvas](https://jsoncanvas.org). Its nodes are normal nodes with one extra `mapsidian` key, which core Canvas ignores but keeps when it saves. A point looks like this:
 
 ```json
-{"id":"9f2c4e1a7b3d5f60","type":"text","text":"","x":-8,"y":-8,"width":16,"height":16,"color":"4","mapsidian":{"type":"point","v":1}}
+{"id":"9f2c4e1a7b3d5f60","type":"text","text":"","x":-20,"y":-20,"width":40,"height":40,"color":"4","mapsidian":{"type":"point","v":1,"size":16}}
 ```
+
+The node box is larger than the dot (`size`) so Canvas's four edge handles sit beside the dot instead of on top of it. A linked point grows both the box and the symbol.
 
 A linked point stores the link as a wikilink in its text, e.g. `"text":"[[Projects/Plan]]"`, plus the note's path so the link can follow a rename:
 
 ```json
-"mapsidian":{"type":"point","v":1,"file":"Projects/Plan.md"}
+"mapsidian":{"type":"point","v":1,"size":16,"file":"Projects/Plan.md"}
 ```
 
 A drawn border keeps its points relative to the node's top-left corner, so moving the node moves the line:

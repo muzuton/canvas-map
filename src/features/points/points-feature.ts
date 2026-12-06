@@ -18,7 +18,10 @@ import {
 	createPointData,
 	getPointFile,
 	getPointLink,
+	getPointSize,
 	isPointData,
+	pointBoxSize,
+	withPointGeometry,
 	withPointLink,
 } from './point-data';
 import {
@@ -158,16 +161,16 @@ export class PointsFeature implements CanvasFeature {
 
 	decorateNode(node: CanvasNode): void {
 		const data = getNodeData(node);
-		// A point is always square; undo any resize that slipped through.
-		if (isPointData(data) && Math.abs(node.width - node.height) > 0.5) {
-			const size = Math.min(node.width, node.height);
-			updateNodeData(node, {
-				...data,
-				x: Math.round(node.x + (node.width - size) / 2),
-				y: Math.round(node.y + (node.height - size) / 2),
-				width: size,
-				height: size,
-			});
+		if (isPointData(data)) {
+			// A point keeps its size, and its box stays large enough that
+			// Canvas's edge handles sit beside the dot, not on top of it.
+			const linked = !!getPointLink(data);
+			const box = pointBoxSize(getPointSize(data), linked);
+			const fitted =
+				Math.abs(node.width - box) <= 0.5 && Math.abs(node.height - box) <= 0.5;
+			if (!fitted || data.mapsidian.size === undefined) {
+				updateNodeData(node, withPointGeometry(data, linked));
+			}
 		}
 		renderPoint(this.plugin.app, node, this.actions);
 	}
@@ -231,8 +234,12 @@ export class PointsFeature implements CanvasFeature {
 		const linktext = file
 			? this.plugin.app.metadataCache.fileToLinktext(file, canvasPath, true)
 			: null;
-		updateNodeData(node, withPointLink(data, linktext, file?.path ?? null));
-		renderPoint(this.plugin.app, node);
+		// The note symbol is bigger than a dot, so the node box grows with it.
+		updateNodeData(
+			node,
+			withPointGeometry(withPointLink(data, linktext, file?.path ?? null), !!file),
+		);
+		renderPoint(this.plugin.app, node, this.actions);
 	}
 
 	/** Rewrites the note link of points that pointed at a renamed file. */
@@ -246,8 +253,11 @@ export class PointsFeature implements CanvasFeature {
 				const link = getPointLink(data);
 				if (getPointFile(data) !== oldPath && link !== oldPath && link !== oldLink) continue;
 				const linktext = this.plugin.app.metadataCache.fileToLinktext(file, canvasPath, true);
-				updateNodeData(node, withPointLink(data, linktext, file.path));
-				renderPoint(this.plugin.app, node);
+				updateNodeData(
+					node,
+					withPointGeometry(withPointLink(data, linktext, file.path), true),
+				);
+				renderPoint(this.plugin.app, node, this.actions);
 			}
 		});
 	}

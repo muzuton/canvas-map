@@ -1,7 +1,13 @@
 import { Menu, setIcon, setTooltip, TFile, type App } from 'obsidian';
 import type { CanvasNode } from '../../canvas/types';
 import { getCanvasFilePath, getNodeData } from '../../canvas/canvas-utils';
-import { getPointFile, getPointLink, isPointData, type PointNodeData } from './point-data';
+import {
+	getPointFile,
+	getPointLink,
+	getPointSize,
+	isPointData,
+	type PointNodeData,
+} from './point-data';
 
 export const POINT_CLASS = 'mapsidian-point';
 export const DOT_CLASS = 'mapsidian-point-dot';
@@ -43,7 +49,7 @@ export function renderPoint(app: App, node: CanvasNode, actions?: PointActions):
 	}
 
 	nodeEl.addClass(POINT_CLASS);
-	nodeEl.style.setProperty('--mapsidian-point-size', `${Math.min(node.width, node.height)}px`);
+	nodeEl.style.setProperty('--mapsidian-point-size', `${getPointSize(data)}px`);
 	if (!box) return;
 
 	let dot = box.querySelector<HTMLElement>(`.${DOT_CLASS}`);

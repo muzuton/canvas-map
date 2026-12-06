@@ -63,7 +63,7 @@
 
 /* Linked point: a slightly larger badge with the note symbol. */
 .canvas-node.mapsidian-point.is-linked .mapsidian-point-dot {
-	--mapsidian-dot-size: calc(var(--mapsidian-point-size, 16px) * 1.75 * var(--mapsidian-dot-scale));
+	--mapsidian-dot-size: calc(var(--mapsidian-point-size, 16px) * 2 * var(--mapsidian-dot-scale));
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -72,8 +72,8 @@
 }
 
 .canvas-node.mapsidian-point.is-linked .mapsidian-point-dot svg {
-	width: 62%;
-	height: 62%;
+	width: 58%;
+	height: 58%;
 	stroke-width: 2.25;
 }
 
@@ -187,8 +187,9 @@
  */
 .mapsidian-point-actions {
 	position: absolute;
-	top: -14px;
-	right: -14px;
+	/* Bottom-right, so Canvas's selection menu above the node stays clear. */
+	bottom: -6px;
+	right: -6px;
 	display: flex;
 	gap: 2px;
 	opacity: 0;
