@@ -66,18 +66,33 @@ export class CanvasManager {
 
 		// Decorate nodes whenever node elements are added to the canvas.
 		let scheduled = false;
-		const observer = new MutationObserver(() => {
+		const schedule = () => {
 			if (scheduled) return;
 			scheduled = true;
 			window.requestAnimationFrame(() => {
 				scheduled = false;
 				this.decorate(canvas);
 			});
-		});
+		};
+		const observer = new MutationObserver(schedule);
 		if (canvas.canvasEl) {
 			observer.observe(canvas.canvasEl, { childList: true });
 		}
 		cleanups.push(() => observer.disconnect());
+
+		// Every change to the canvas (color, undo/redo, edits) ends in a save
+		// request; re-decorate then too, since those don't add elements.
+		const original = canvas.requestSave;
+		if (typeof original === 'function') {
+			const wrapped = function (this: Canvas) {
+				original.call(this);
+				schedule();
+			};
+			canvas.requestSave = wrapped;
+			cleanups.push(() => {
+				if (canvas.requestSave === wrapped) canvas.requestSave = original;
+			});
+		}
 
 		this.attached.set(canvas, () => cleanups.forEach((fn) => fn()));
 		this.decorate(canvas);

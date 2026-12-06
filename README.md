@@ -4,14 +4,24 @@ MapSidian is an Obsidian plugin that extends the core **Canvas** with map-making
 
 ## Features
 
+### Tools and Escape
+
+Tools like **Place points** live in the canvas toolbar at the bottom. Select a tool's button (or run its **Toggle tool** command) to switch it on. **Escape always switches the active tool off**, and only one tool is active at a time.
+
 ### Points
 
 Small round markers you can place anywhere on a canvas.
 
-- **Toolbar button**: select the dot icon in the canvas toolbar at the bottom to turn point placement on, then click empty canvas space to drop points. Press **Escape** or select the button again to stop.
-- **Commands**: **MapSidian: Add point at center of view** and **MapSidian: Toggle point placement mode**.
-- Points can be moved, selected, deleted and colored like any other canvas node (use the core color picker).
-- **Settings → MapSidian**: default point size and color.
+- **Place points** tool (dot icon in the toolbar): click empty canvas space to drop points. Press **Escape** to stop.
+- **Add point at center of view** command.
+- Points keep their size and shape (no resizing). When you zoom out, they shrink more slowly than the map, so they stay visible, like markers on a map.
+- Color them with the core color picker, like any card. The default color and size of new points are under **Settings → MapSidian**.
+
+### Linking a point to a note
+
+- **Double-click** a point, or right-click it and choose **Link to note…**, then pick a note. The dot turns into a small note symbol.
+- **Click the symbol** to open the note (in a new tab by default, configurable in settings; Ctrl/Cmd-click opens it to the side). Dragging still moves the point.
+- Right-click → **Change linked note…** or **Turn back into dot**. The same actions are available as commands for the selected point.
 
 ## File format
 
@@ -21,7 +31,9 @@ MapSidian keeps `.canvas` files valid [JSON Canvas](https://jsoncanvas.org). Its
 {"id":"9f2c4e1a7b3d5f60","type":"text","text":"","x":-8,"y":-8,"width":16,"height":16,"color":"4","mapsidian":{"type":"point","v":1}}
 ```
 
-Without the plugin the file still opens in core Canvas; a point just shows as a small empty card.
+A linked point stores the link as a wikilink in its text, e.g. `"text":"[[Projects/Plan]]"`.
+
+Without the plugin the file still opens in core Canvas; a point just shows as a small card (with a clickable link if it is linked).
 
 ## Development
 
@@ -40,6 +52,10 @@ src/
     types.ts               typings for Obsidian's internal (undocumented) Canvas API
     canvas-utils.ts        helpers: find canvases, add nodes, read node data
     canvas-manager.ts      tracks open canvases and hands them to features
+  tools/
+    tool.ts                the CanvasTool interface (a mode like "place points")
+    tool-manager.ts        toolbar buttons, toggle commands, Escape handling
+  ui/                      modals and other shared UI
   features/
     feature.ts             the CanvasFeature interface
     index.ts               list of enabled features
@@ -47,7 +63,7 @@ src/
   utils/
 ```
 
-Each feature implements `CanvasFeature` (`onload`, `attachCanvas`, `decorateNode`, `onunload`) and is registered in `src/features/index.ts`. All access to Obsidian's internal Canvas objects goes through `src/canvas/`, so an Obsidian update only needs fixing there.
+New modes (for example drawing lines) should be a `CanvasTool` registered with `plugin.tools.register(...)`, so they get a toolbar button, a toggle command and Escape for free. Each feature implements `CanvasFeature` (`onload`, `attachCanvas`, `decorateNode`, `onunload`) and is registered in `src/features/index.ts`. All access to Obsidian's internal Canvas objects goes through `src/canvas/`, so an Obsidian update only needs fixing there.
 
 ## License
 
