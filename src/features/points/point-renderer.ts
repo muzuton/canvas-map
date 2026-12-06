@@ -1,7 +1,7 @@
-import { setIcon, type App, type TFile } from 'obsidian';
+import { setIcon, setTooltip, TFile, type App } from 'obsidian';
 import type { CanvasNode } from '../../canvas/types';
 import { getCanvasFilePath, getNodeData } from '../../canvas/canvas-utils';
-import { getPointLink, isPointData, type PointNodeData } from './point-data';
+import { getPointFile, getPointLink, isPointData, type PointNodeData } from './point-data';
 
 export const POINT_CLASS = 'mapsidian-point';
 export const DOT_CLASS = 'mapsidian-point-dot';
@@ -45,9 +45,12 @@ export function renderPoint(app: App, node: CanvasNode): void {
 	dot.empty();
 	if (link) {
 		setIcon(dot, file ? iconForFile(file) : 'file-question');
-		dot.setAttr('aria-label', file ? file.basename : `${link} (not found)`);
+		const label = file ? `Open ${file.basename}` : `${link} (note not found)`;
+		dot.setAttr('aria-label', label);
+		setTooltip(dot, label, { placement: 'top' });
 	} else {
 		dot.removeAttribute('aria-label');
+		setTooltip(dot, 'Double-click to link a note', { placement: 'top' });
 	}
 }
 
@@ -55,6 +58,15 @@ export function renderPoint(app: App, node: CanvasNode): void {
 export function resolvePointLink(app: App, node: CanvasNode, data: PointNodeData): TFile | null {
 	const link = getPointLink(data);
 	if (!link) return null;
+
+	// The stored path survives renames; the wikilink text is the fallback for
+	// points linked by older versions and for files opened from outside.
+	const stored = getPointFile(data);
+	if (stored) {
+		const file = app.vault.getAbstractFileByPath(stored);
+		if (file instanceof TFile) return file;
+	}
+
 	const path = link.split('#')[0] ?? link;
 	return app.metadataCache.getFirstLinkpathDest(path, getCanvasFilePath(node.canvas));
 }

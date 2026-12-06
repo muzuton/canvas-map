@@ -38,6 +38,11 @@ export class CanvasManager {
 		this.decorate(canvas);
 	}
 
+	/** Runs `callback` for every canvas currently open. */
+	forEachCanvas(callback: (canvas: Canvas) => void): void {
+		for (const canvas of this.attached.keys()) callback(canvas);
+	}
+
 	private sync(): void {
 		const open = new Set(getOpenCanvases(this.plugin.app));
 

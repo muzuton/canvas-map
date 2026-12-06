@@ -1,4 +1,4 @@
-import { Notice, type Menu, type TFile } from 'obsidian';
+import { Notice, TFile, type Menu } from 'obsidian';
 import type MapSidianPlugin from '../../main';
 import type { CanvasFeature } from '../feature';
 import type { CanvasTool } from '../../tools/tool';
@@ -16,6 +16,7 @@ import {
 import { FileSuggestModal } from '../../ui/file-suggest-modal';
 import {
 	createPointData,
+	getPointFile,
 	getPointLink,
 	isPointData,
 	withPointLink,
@@ -97,6 +98,14 @@ export class PointsFeature implements CanvasFeature {
 		// Re-check linked points when notes are created, renamed or deleted.
 		plugin.registerEvent(
 			plugin.app.metadataCache.on('resolved', () => plugin.canvasManager.refreshAll()),
+		);
+
+		// Follow a renamed note, so a linked point does not turn into a "?"
+		// and the wikilink in the saved file stays correct.
+		plugin.registerEvent(
+			plugin.app.vault.on('rename', (file, oldPath) => {
+				if (file instanceof TFile) this.handleRename(file, oldPath);
+			}),
 		);
 	}
 
@@ -235,8 +244,25 @@ export class PointsFeature implements CanvasFeature {
 		const linktext = file
 			? this.plugin.app.metadataCache.fileToLinktext(file, getCanvasFilePath(node.canvas), true)
 			: null;
-		updateNodeData(node, withPointLink(data, linktext));
+		updateNodeData(node, withPointLink(data, linktext, file?.path ?? null));
 		renderPoint(this.plugin.app, node);
+	}
+
+	/** Rewrites the note link of points that pointed at a renamed file. */
+	private handleRename(file: TFile, oldPath: string): void {
+		const oldLink = oldPath.replace(/\.md$/i, '');
+		this.plugin.canvasManager.forEachCanvas((canvas) => {
+			const canvasPath = getCanvasFilePath(canvas);
+			for (const node of canvas.nodes.values()) {
+				const data = getNodeData(node);
+				if (!isPointData(data)) continue;
+				const link = getPointLink(data);
+				if (getPointFile(data) !== oldPath && link !== oldPath && link !== oldLink) continue;
+				const linktext = this.plugin.app.metadataCache.fileToLinktext(file, canvasPath, true);
+				updateNodeData(node, withPointLink(data, linktext, file.path));
+				renderPoint(this.plugin.app, node);
+			}
+		});
 	}
 
 	private openLink(node: CanvasNode, evt?: MouseEvent): void {

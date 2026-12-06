@@ -1,42 +1,28 @@
 import type { AllCanvasNodeData, CanvasTextData } from 'obsidian/canvas';
 import type { Position } from '../../canvas/types';
+import { MAPSIDIAN_KEY, getMapSidianMeta, type MapSidianMeta } from '../node-meta';
 
 /**
- * How MapSidian marks its own nodes in the `.canvas` JSON.
+ * A point: a small marker on the canvas.
  *
- * Every MapSidian node is a normal JSON Canvas node with one extra key,
- * `mapsidian`, which core Canvas ignores but keeps when saving. Without the
- * plugin the file still opens; a point simply shows as a small card.
- *
- * A plain point:
+ * It is a normal text node with an empty text and a `mapsidian` key:
  *   {"id":"…","type":"text","text":"","x":-8,"y":-8,"width":16,"height":16,
  *    "color":"4","mapsidian":{"type":"point","v":1}}
  *
- * A point linked to a note keeps the link in its text, as a wikilink. That way
- * the file stays meaningful in core Canvas (the card shows a clickable link):
- *   {…,"text":"[[Projects/Plan]]","mapsidian":{"type":"point","v":1}}
+ * A point linked to a note keeps the link in its text, as a wikilink, so the
+ * file stays meaningful in core Canvas (the card shows a clickable link). The
+ * note's vault path is stored as well, so the link can be rewritten when the
+ * note is renamed:
+ *   {…,"text":"[[Projects/Plan]]",
+ *    "mapsidian":{"type":"point","v":1,"file":"Projects/Plan.md"}}
  */
-export const MAPSIDIAN_KEY = 'mapsidian';
-
-export interface MapSidianMeta {
-	type: string;
-	/** Schema version of this MapSidian node type. */
-	v: number;
-}
-
 export interface PointMeta extends MapSidianMeta {
 	type: 'point';
+	/** Vault path of the linked file, kept up to date when the file is renamed. */
+	file?: string;
 }
 
 export type PointNodeData = CanvasTextData & { [MAPSIDIAN_KEY]: PointMeta };
-
-export function getMapSidianMeta(data: AllCanvasNodeData): MapSidianMeta | null {
-	const meta: unknown = data[MAPSIDIAN_KEY];
-	if (meta && typeof meta === 'object' && typeof (meta as MapSidianMeta).type === 'string') {
-		return meta as MapSidianMeta;
-	}
-	return null;
-}
 
 export function isPointData(data: AllCanvasNodeData): data is PointNodeData {
 	return getMapSidianMeta(data)?.type === 'point' && data.type === 'text';
@@ -69,7 +55,20 @@ export function getPointLink(data: PointNodeData): string | null {
 	return match?.[1]?.trim() || null;
 }
 
+/** The vault path stored for a linked point, if it has one. */
+export function getPointFile(data: PointNodeData): string | null {
+	const file = data[MAPSIDIAN_KEY].file;
+	return typeof file === 'string' && file ? file : null;
+}
+
 /** Point data linked to `linktext`, or turned back into a plain dot when null. */
-export function withPointLink(data: PointNodeData, linktext: string | null): PointNodeData {
-	return { ...data, text: linktext ? `[[${linktext}]]` : '' };
+export function withPointLink(
+	data: PointNodeData,
+	linktext: string | null,
+	filePath?: string | null,
+): PointNodeData {
+	const meta: PointMeta = { ...data[MAPSIDIAN_KEY] };
+	if (linktext && filePath) meta.file = filePath;
+	else delete meta.file;
+	return { ...data, text: linktext ? `[[${linktext}]]` : '', [MAPSIDIAN_KEY]: meta };
 }

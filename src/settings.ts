@@ -8,12 +8,18 @@ export interface MapSidianSettings {
 	pointColor: string;
 	/** Where a linked point opens its note. */
 	openLinksIn: 'tab' | 'split' | 'same';
+	/** Thickness of new borders, in canvas pixels. */
+	strokeWidth: number;
+	/** Colour of new borders: '' for the theme accent, '1'–'6' for a canvas colour, or '#rrggbb'. */
+	strokeColor: string;
 }
 
 export const DEFAULT_SETTINGS: MapSidianSettings = {
 	pointSize: 16,
 	pointColor: '',
 	openLinksIn: 'tab',
+	strokeWidth: 3,
+	strokeColor: '',
 };
 
 const COLOR_OPTIONS: Record<string, string> = {
@@ -63,6 +69,35 @@ export class MapSidianSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.pointColor)
 					.onChange(async (value) => {
 						this.plugin.settings.pointColor = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl).setName('Borders').setHeading();
+
+		new Setting(containerEl)
+			.setName('Border thickness')
+			.setDesc('Thickness of new borders, in canvas pixels.')
+			.addSlider((slider) =>
+				slider
+					.setLimits(1, 12, 1)
+					.setValue(this.plugin.settings.strokeWidth)
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.strokeWidth = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName('Border color')
+			.setDesc('Color of new borders. You can change a border later with the canvas color picker.')
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions(COLOR_OPTIONS)
+					.setValue(this.plugin.settings.strokeColor)
+					.onChange(async (value) => {
+						this.plugin.settings.strokeColor = value;
 						await this.plugin.saveSettings();
 					}),
 			);
