@@ -1,11 +1,18 @@
 import type { CanvasNode } from '../../canvas/types';
 import { getNodeData } from '../../canvas/canvas-utils';
 import { MAPSIDIAN_KEY } from '../node-meta';
-import { isStrokeData, strokePath } from './stroke-data';
+import { applyNodeColor } from '../node-color';
+import { POINT_CLASS } from '../points/point-renderer';
+import { isGridStrokeData, isStrokeData, strokePath } from './stroke-data';
+import { STROKE_HIT_PAD } from './stroke-hit';
 
 export const STROKE_CLASS = 'mapsidian-stroke';
+export const GRID_STROKE_CLASS = 'mapsidian-grid-stroke';
+/** Marks the hover overlay while it is over any border, so its handles are hidden. */
+export const STROKE_TARGET_CLASS = 'mapsidian-target-is-stroke';
 const SVG_CLASS = 'mapsidian-stroke-svg';
 const PATH_CLASS = 'mapsidian-stroke-path';
+const HIT_CLASS = 'mapsidian-stroke-hit';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
@@ -24,13 +31,20 @@ export function renderStroke(node: CanvasNode): void {
 
 	if (!isStrokeData(data)) {
 		if (nodeEl.hasClass(STROKE_CLASS)) {
-			nodeEl.removeClass(STROKE_CLASS);
+			nodeEl.removeClass(STROKE_CLASS, GRID_STROKE_CLASS);
 			box?.querySelector(`svg.${SVG_CLASS}`)?.remove();
 		}
 		return;
 	}
 
 	nodeEl.addClass(STROKE_CLASS);
+	// Canvas colours a card itself; the line has to paint its own.
+	applyNodeColor(nodeEl, data);
+	// Walls stay behind the dots: a point on a wall must stay visible and
+	// clickable, and Canvas stacks nodes in DOM order.
+	const grid = isGridStrokeData(data);
+	nodeEl.toggleClass(GRID_STROKE_CLASS, grid);
+	if (grid) keepBehindPoints(nodeEl);
 	if (!box) return;
 
 	let svg = box.querySelector<SVGSVGElement>(`svg.${SVG_CLASS}`);
@@ -38,20 +52,56 @@ export function renderStroke(node: CanvasNode): void {
 		svg = document.createElementNS(SVG_NS, 'svg');
 		svg.classList.add(SVG_CLASS);
 		svg.setAttribute('preserveAspectRatio', 'none');
-		const path = document.createElementNS(SVG_NS, 'path');
-		path.classList.add(PATH_CLASS);
-		svg.appendChild(path);
 		box.appendChild(svg);
 	}
 
-	const meta = data[MAPSIDIAN_KEY];
-	const path = svg.querySelector('path');
-	if (!path) return;
+	// A wider, invisible copy of the line goes first: the line itself is a few
+	// pixels wide, so this copy is what makes a border easy to click. Added
+	// separately, so a line drawn before this copy existed gets one too.
+	const hit = ensurePath(svg, HIT_CLASS, true);
+	const path = ensurePath(svg, PATH_CLASS, false);
 
-	const key = `${meta.points.length}|${meta.width}|${meta.w}x${meta.h}`;
+	const meta = data[MAPSIDIAN_KEY];
+
+	const key = `${meta.points.length}|${meta.width}|${meta.w}x${meta.h}|${meta.grid ? 'g' : ''}`;
 	if (svg.dataset.key === key) return;
 	svg.dataset.key = key;
 	svg.setAttribute('viewBox', `0 0 ${meta.w} ${meta.h}`);
 	svg.style.setProperty('--mapsidian-stroke-width', `${meta.width}`);
-	path.setAttribute('d', strokePath(meta.points));
+	svg.style.setProperty('--mapsidian-stroke-hit-width', `${meta.width + STROKE_HIT_PAD * 2}`);
+	const line = strokePath(meta.points);
+	path.setAttribute('d', line);
+	hit.setAttribute('d', line);
+}
+
+/**
+ * The path of this class inside the SVG, created if it is missing. A new path
+ * is put first (the hit copy) or last (the line), and the cached drawing key
+ * is dropped so the paths are filled in below.
+ */
+function ensurePath(svg: SVGSVGElement, className: string, first: boolean): SVGPathElement {
+	const existing = svg.querySelector<SVGPathElement>(`path.${className}`);
+	if (existing) return existing;
+	const path = document.createElementNS(SVG_NS, 'path');
+	path.classList.add(className);
+	if (first) svg.insertBefore(path, svg.firstChild);
+	else svg.appendChild(path);
+	delete svg.dataset.key;
+	return path;
+}
+
+/**
+ * Moves a wall's element below the first dot that is painted after it. Only
+ * touches the DOM when a point really is in front, so it is cheap to repeat.
+ */
+function keepBehindPoints(nodeEl: HTMLElement): void {
+	const parent = nodeEl.parentElement;
+	if (!parent) return;
+	for (const child of Array.from(parent.children)) {
+		if (child === nodeEl) return;
+		if (child.classList.contains('canvas-node') && child.classList.contains(POINT_CLASS)) {
+			parent.insertBefore(nodeEl, child);
+			return;
+		}
+	}
 }

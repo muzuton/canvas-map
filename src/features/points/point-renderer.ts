@@ -1,6 +1,7 @@
 import { Menu, setIcon, setTooltip, TFile, type App } from 'obsidian';
 import type { CanvasNode } from '../../canvas/types';
 import { getCanvasFilePath, getNodeData } from '../../canvas/canvas-utils';
+import { applyNodeColor } from '../node-color';
 import {
 	getPointFile,
 	getPointLink,
@@ -12,14 +13,21 @@ import {
 export const POINT_CLASS = 'mapsidian-point';
 export const DOT_CLASS = 'mapsidian-point-dot';
 export const POINT_ACTIONS_CLASS = 'mapsidian-point-actions';
+export const LABEL_CLASS = 'mapsidian-point-label';
 const ACTION_CLASS = 'mapsidian-point-action';
 const BOUND_FLAG = 'mapsidianBound';
 /** Max pointer travel, in screen pixels, for a press on a symbol to count as a click. */
 const CLICK_SLOP = 4;
+/**
+ * Longest name shown under a dot. Dots sit a grid step (40 px by default) apart,
+ * so a full note name never fits between two of them; only the start is shown.
+ */
+const LABEL_MAX_CHARS = 10;
 
 /** What the point's own controls do. Supplied by the points feature. */
 export interface PointActions {
 	chooseLink(node: CanvasNode): void;
+	/** `evt` is the click that opened it, if any: Ctrl/Cmd opens a new tab. */
 	openLink(node: CanvasNode, evt?: MouseEvent): void;
 	unlink(node: CanvasNode): void;
 }
@@ -49,7 +57,10 @@ export function renderPoint(app: App, node: CanvasNode, actions?: PointActions):
 	}
 
 	nodeEl.addClass(POINT_CLASS);
+	// Canvas paints a card's colour itself; the dot has to paint its own.
+	applyNodeColor(nodeEl, data);
 	nodeEl.style.setProperty('--mapsidian-point-size', `${getPointSize(data)}px`);
+	anchorDot(nodeEl, data);
 	if (!box) return;
 
 	let dot = box.querySelector<HTMLElement>(`.${DOT_CLASS}`);
@@ -68,16 +79,63 @@ export function renderPoint(app: App, node: CanvasNode, actions?: PointActions):
 
 	nodeEl.toggleClass('is-linked', !!link);
 	nodeEl.toggleClass('is-unresolved', !!link && !file);
+	renderLabel(box, link, file);
 	dot.empty();
 	if (link) {
 		setIcon(dot, file ? iconForFile(file) : 'file-question');
-		const label = file ? `Open ${file.basename}` : `${link} (note not found)`;
+		const label = file
+			? `Ctrl-click to open ${file.basename}`
+			: `${link} (note not found)`;
 		dot.setAttr('aria-label', label);
 		setTooltip(dot, label, { placement: 'top' });
 	} else {
 		dot.removeAttribute('aria-label');
 		setTooltip(dot, 'Double-click to link a note', { placement: 'top' });
 	}
+}
+
+/** The linked note's name under the dot, like a label on a map. */
+function renderLabel(box: HTMLElement, link: string | null, file: TFile | null): void {
+	const existing = box.querySelector<HTMLElement>(`.${LABEL_CLASS}`);
+	if (!link) {
+		existing?.remove();
+		return;
+	}
+	const name = shortLabel(
+		file?.basename ?? link.split('/').pop()?.replace(/\.md$/i, '') ?? link,
+	);
+	if (existing) {
+		if (existing.textContent !== name) existing.textContent = name;
+		return;
+	}
+	const label = box.createDiv({ cls: LABEL_CLASS });
+	label.textContent = name;
+	label.setAttribute('aria-hidden', 'true');
+}
+
+/**
+ * The name as it is labelled: the first few characters, then an ellipsis. The
+ * dot's tooltip keeps the full name, so a shortened label loses nothing.
+ */
+function shortLabel(name: string): string {
+	if (name.length <= LABEL_MAX_CHARS) return name;
+	return `${name.slice(0, LABEL_MAX_CHARS).trimEnd()}…`;
+}
+
+/**
+ * Fixes where the dot sits inside the node, once, from the node's saved box.
+ *
+ * The dot is normally centred in the box. If Canvas changes a node's box while
+ * it is selected or edited, a centred dot would slide with it; with a fixed
+ * offset the dot stays exactly where the saved node put it, and still moves
+ * with the node when the node is dragged.
+ */
+function anchorDot(nodeEl: HTMLElement, data: PointNodeData): void {
+	if (nodeEl.dataset.mapsidianAnchor) return;
+	if (!(data.width > 0) || !(data.height > 0)) return;
+	nodeEl.dataset.mapsidianAnchor = '1';
+	nodeEl.style.setProperty('--mapsidian-dot-left', `${data.width / 2}px`);
+	nodeEl.style.setProperty('--mapsidian-dot-top', `${data.height / 2}px`);
 }
 
 /** Click, double-click and right-click, bound directly to the dot. */
@@ -90,26 +148,44 @@ function bindDot(dot: HTMLElement, node: CanvasNode, actions: PointActions): voi
 		return isPointData(data) && getPointLink(data) ? data : null;
 	};
 
-	let down: { x: number; y: number } | null = null;
+	let down: { x: number; y: number; wasSelected: boolean } | null = null;
 	dot.addEventListener('pointerdown', (evt) => {
-		down = evt.button === 0 ? { x: evt.clientX, y: evt.clientY } : null;
+		if (evt.button !== 0) {
+			down = null;
+			return;
+		}
+		// Read the selection before Canvas handles this press: the first click on
+		// a linked symbol only selects the point, the next one opens the note.
+		const nodeEl = node.nodeEl;
+		down = {
+			x: evt.clientX,
+			y: evt.clientY,
+			wasSelected: !!nodeEl && (nodeEl.hasClass('is-selected') || nodeEl.hasClass('is-focused')),
+		};
 	});
+
+	/*
+	 * Clicking an already selected symbol opens the note: in the tab the canvas
+	 * is in, or in a new tab with Ctrl/Cmd. The open is deferred so Canvas
+	 * finishes its own pointerup handling (a swallowed pointerup would leave the
+	 * point being dragged).
+	 */
 	dot.addEventListener('pointerup', (evt) => {
 		const start = down;
 		down = null;
 		if (!start || evt.button !== 0) return;
 		if (Math.hypot(evt.clientX - start.x, evt.clientY - start.y) > CLICK_SLOP) return;
+		if (!start.wasSelected) return;
 		if (!linked()) return;
-		evt.preventDefault();
-		evt.stopPropagation();
-		actions.openLink(node, evt);
+		window.setTimeout(() => actions.openLink(node, evt), 0);
 	});
 
+	// Unlinked points: double-click to pick a note. Linked points open on the
+	// second click above, so this does not open them a second and third time.
 	dot.addEventListener('dblclick', (evt) => {
 		evt.preventDefault();
 		evt.stopPropagation();
-		if (linked()) actions.openLink(node, evt);
-		else actions.chooseLink(node);
+		if (!linked()) actions.chooseLink(node);
 	});
 
 	// Right-click on the dot: our menu, so it does not depend on Canvas's
@@ -184,6 +260,10 @@ function showDotMenu(evt: MouseEvent, node: CanvasNode, actions: PointActions): 
 				.onClick(() => actions.unlink(node)),
 		);
 	}
+	// Menu exposes no width option; tag its element so styles.css can give our
+	// short entries a roomier width than Obsidian's default menu.
+	const dom = (menu as unknown as { dom?: HTMLElement }).dom;
+	dom?.addClass('mapsidian-point-menu');
 	menu.showAtMouseEvent(evt);
 }
 

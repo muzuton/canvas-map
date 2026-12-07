@@ -145,11 +145,16 @@ Follow Obsidian's **Developer Policies** and **Plugin Guidelines**. In particula
 - Don't assume desktop-only behavior unless `isDesktopOnly` is `true`.
 - Avoid large in-memory structures; be mindful of memory and storage constraints.
 
+## Improvement log
+
+`IMPROVEMENTS.md` in the plugin root keeps a dated, chronological log of every improvement made to MapSidian. Each time you change or add behaviour, add one short, self-contained bullet for it under a heading with the current date (`## YYYY-MM-DD`, newest date first). A bullet says what changed and why it matters, not which files were touched, so the log still makes sense after a break without the code.
+
 ## Agent do/don't
 
 **Do**
 
 - Add commands with stable IDs (don't rename once released).
+- Protocol every improvement in `IMPROVEMENTS.md` under the current date (see **Improvement log**).
 - Provide defaults and validation in settings.
 - Write idempotent code paths so reload/unload doesn't leak listeners or intervals.
 - Use `this.register*` helpers for everything that needs cleanup.

@@ -23,6 +23,8 @@ export interface StrokeMeta extends MapSidianMeta {
 	/** Size of the drawing. If the node is stretched later, the drawing scales with it. */
 	w: number;
 	h: number;
+	/** True for a wall drawn on the point grid; each straight run is its own node. */
+	grid?: boolean;
 }
 
 export type StrokeNodeData = CanvasTextData & { [MAPSIDIAN_KEY]: StrokeMeta };
@@ -31,11 +33,17 @@ export function isStrokeData(data: AllCanvasNodeData): data is StrokeNodeData {
 	return getMapSidianMeta(data)?.type === 'stroke' && data.type === 'text';
 }
 
+/** True for a wall made with the grid border tool. */
+export function isGridStrokeData(data: AllCanvasNodeData): data is StrokeNodeData {
+	return isStrokeData(data) && data[MAPSIDIAN_KEY].grid === true;
+}
+
 /** Builds the JSON for a border through `points` (canvas coordinates). */
 export function createStrokeData(
 	points: Position[],
 	width: number,
 	color?: string,
+	grid = false,
 ): Omit<StrokeNodeData, 'id'> {
 	let minX = Infinity;
 	let minY = Infinity;
@@ -68,6 +76,7 @@ export function createStrokeData(
 			width,
 			w,
 			h,
+			...(grid ? { grid: true } : {}),
 		},
 	};
 	if (color) data.color = color;

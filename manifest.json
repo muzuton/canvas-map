@@ -1,7 +1,7 @@
 {
 	"id": "mapsidian",
 	"name": "MapSidian",
-	"version": "0.1.0",
+	"version": "0.1.25",
 	"minAppVersion": "1.5.0",
 	"description": "Extends Canvas with map-making tools such as points, link maps and drawn lines.",
 	"author": "muzuton",

@@ -10,6 +10,64 @@
 	background-color: var(--background-modifier-hover);
 }
 
+/* ---------- Grid hint ---------- */
+
+/*
+ * While "Place points" or "Draw grid border" is active, the grid shows itself
+ * around the pointer: the nearest grid point — where a click would land — as a
+ * white dot, and the points around it fading out ring by ring. Purely visual,
+ * in canvas coordinates, and behind the nodes.
+ */
+.mapsidian-grid-hint {
+	--mapsidian-grid-hint-scale: 1;
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 90ms ease-in;
+}
+
+.mapsidian-grid-hint.is-visible {
+	opacity: 1;
+}
+
+.mapsidian-grid-hint-dot {
+	--mapsidian-grid-hint-size: 6px;
+	position: absolute;
+	width: calc(var(--mapsidian-grid-hint-size) * var(--mapsidian-grid-hint-scale));
+	height: calc(var(--mapsidian-grid-hint-size) * var(--mapsidian-grid-hint-scale));
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: var(--text-faint);
+	opacity: 0.55;
+}
+
+.mapsidian-grid-hint-dot[data-ring='1'] {
+	--mapsidian-grid-hint-size: 5px;
+	opacity: 0.4;
+}
+
+.mapsidian-grid-hint-dot[data-ring='2'] {
+	--mapsidian-grid-hint-size: 4px;
+	opacity: 0.22;
+}
+
+.mapsidian-grid-hint-dot[data-ring='3'] {
+	--mapsidian-grid-hint-size: 3px;
+	opacity: 0.1;
+}
+
+/* The nearest grid point: white, with a thin outline so it reads on light themes too. */
+.mapsidian-grid-hint-dot.is-nearest {
+	--mapsidian-grid-hint-size: 8px;
+	background-color: #fff;
+	opacity: 1;
+	box-shadow: 0 0 0 calc(1px * var(--mapsidian-grid-hint-scale)) rgb(0 0 0 / 35%);
+}
+
 /* ---------- Points ---------- */
 
 /*
@@ -31,17 +89,31 @@
 	display: none;
 }
 
-.mapsidian-point-dot {
-	/*
-	 * Canvas sets --zoom-multiplier to sqrt(1 / zoom). Scaling by it when
-	 * zoomed out makes points shrink slower than the map, like map markers.
-	 */
+/*
+ * Canvas sets --zoom-multiplier to sqrt(1 / zoom). Scaling by it when zoomed out
+ * makes points shrink slower than the map, like map markers. It lives on the
+ * node so the dot and the hover buttons below it share it.
+ *
+ * --mapsidian-hit-pad is the invisible margin around the dot that still counts
+ * as a click on the dot, so a 16px marker is easy to hit. Its size comes from
+ * the "Click area" setting (--mapsidian-point-hit-pad on <body>, set by the
+ * plugin), so it can be tuned without editing this file.
+ */
+.canvas-node.mapsidian-point {
+	/* A dot may lie on a wall, but never under one. */
+	z-index: 2;
 	--mapsidian-dot-scale: max(1, var(--zoom-multiplier, 1));
+	--mapsidian-hit-pad: var(--mapsidian-point-hit-pad, 10px);
+}
+
+.mapsidian-point-dot {
 	--mapsidian-dot-size: calc(var(--mapsidian-point-size, 16px) * var(--mapsidian-dot-scale));
-	--mapsidian-dot-color: var(--interactive-accent);
+	/* The node's canvas colour, set on the node by the plugin; else the accent. */
+	--mapsidian-dot-color: var(--mapsidian-node-color, var(--interactive-accent));
 	position: absolute;
-	left: 50%;
-	top: 50%;
+	/* Set once from the node's saved box (see anchorDot); 50% until then. */
+	left: var(--mapsidian-dot-left, 50%);
+	top: var(--mapsidian-dot-top, 50%);
 	width: var(--mapsidian-dot-size);
 	height: var(--mapsidian-dot-size);
 	transform: translate(-50%, -50%);
@@ -50,8 +122,16 @@
 	box-shadow: 0 0 0 calc(1.5px * var(--mapsidian-dot-scale)) var(--background-primary);
 }
 
-.canvas-node.mapsidian-point.is-themed .mapsidian-point-dot {
-	--mapsidian-dot-color: rgb(var(--canvas-color));
+/*
+ * The hit area: an invisible pad around the dot that belongs to the dot, so a
+ * click on it is a click on the dot. Canvas still gets the event (select, drag,
+ * right-click) and the dot's own handlers run as well.
+ */
+.canvas-node.mapsidian-point .mapsidian-point-dot::after {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--mapsidian-hit-pad, 10px) * var(--mapsidian-dot-scale));
+	border-radius: 50%;
 }
 
 .canvas-node.mapsidian-point.is-selected .mapsidian-point-dot,
@@ -59,6 +139,22 @@
 	box-shadow:
 		0 0 0 calc(2px * var(--mapsidian-dot-scale)) var(--background-primary),
 		0 0 0 calc(4px * var(--mapsidian-dot-scale)) var(--color-accent);
+}
+
+/*
+ * A note dragged from the file explorer over a dot: the dot lights up, so it
+ * is clear that dropping links the dot to the note instead of adding a card.
+ * The ring is the same one selection uses, in the accent colour.
+ */
+.canvas-node.mapsidian-point.is-drop-target .mapsidian-point-dot {
+	box-shadow:
+		0 0 0 calc(2px * var(--mapsidian-dot-scale)) var(--background-primary),
+		0 0 0 calc(5px * var(--mapsidian-dot-scale)) var(--interactive-accent);
+	transform: translate(-50%, -50%) scale(1.15);
+}
+
+.canvas-node.mapsidian-point.is-drop-target .mapsidian-point-label {
+	color: var(--text-normal);
 }
 
 /* Linked point: a slightly larger badge with the note symbol. */
@@ -83,19 +179,18 @@
 }
 
 /*
- * Points keep their size: when the resize/connect overlay is over a point,
- * hide the corner handles and make the edge handles ignore the mouse. The
- * connection points inside them stay usable, so lines can start at a point.
+ * Points keep their size and are not meant to be joined with arrows, so the
+ * resize handles and the edge connection points are turned off. They are
+ * larger than a dot and would steal its clicks. The selection outline stays.
  */
-.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer {
-	pointer-events: none;
-	cursor: default;
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer,
+.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-connection-point {
+	display: none;
 }
 
-.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='topleft'],
-.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='topright'],
-.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='bottomleft'],
-.canvas-node-interaction-layer.mapsidian-target-is-point .canvas-node-resizer[data-resize='bottomright'] {
+/* Borders and grid walls keep their thickness and take no arrows either. */
+.canvas-node-interaction-layer.mapsidian-target-is-stroke .canvas-node-resizer,
+.canvas-node-interaction-layer.mapsidian-target-is-stroke .canvas-node-connection-point {
 	display: none;
 }
 
@@ -108,6 +203,11 @@
  */
 .canvas-node.mapsidian-stroke {
 	pointer-events: none;
+}
+
+/* Grid walls stay below the dots, whatever order they were drawn in. */
+.canvas-node.mapsidian-grid-stroke {
+	z-index: 1;
 }
 
 .canvas-node.mapsidian-stroke .canvas-node-container {
@@ -132,17 +232,29 @@
 	height: 100%;
 	overflow: visible;
 	pointer-events: none;
-	color: var(--mapsidian-stroke-color, var(--interactive-accent));
-}
-
-.canvas-node.mapsidian-stroke.is-themed .mapsidian-stroke-svg {
-	--mapsidian-stroke-color: rgb(var(--canvas-color));
+	/* The node's canvas colour, set on the node by the plugin; else the accent. */
+	color: var(--mapsidian-node-color, var(--interactive-accent));
 }
 
 .mapsidian-stroke-path {
 	fill: none;
 	stroke: currentColor;
 	stroke-width: var(--mapsidian-stroke-width, 3);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: stroke;
+	cursor: pointer;
+}
+
+/*
+ * An invisible, wider copy of the line under the visible one. The line itself
+ * is only a few pixels wide, so this is what makes a border easy to click: the
+ * click area is the line plus the hit offset (set by the renderer).
+ */
+.mapsidian-stroke-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: var(--mapsidian-stroke-hit-width, 20);
 	stroke-linecap: round;
 	stroke-linejoin: round;
 	pointer-events: stroke;
@@ -183,15 +295,23 @@
 /*
  * Point controls: a link button (and, for linked points, an unlink button)
  * that appears when the point is hovered or selected. All points stay dots;
- * these sit just outside the dot so they never cover it.
+ * these sit below the dot so they never cover it. Canvas's own selection menu
+ * sits above the node, so below is the free side.
+ *
+ * The row is anchored to the dot's centre (the same offsets the dot uses) and
+ * cleared by the dot's radius plus a small gap, so the buttons sit just below
+ * the visible dot, not below the node box.
  */
 .mapsidian-point-actions {
+	--mapsidian-actions-gap: 5px;
+	--mapsidian-actions-offset: calc(var(--mapsidian-point-size, 16px) * var(--mapsidian-dot-scale) / 2 + var(--mapsidian-actions-gap));
 	position: absolute;
-	/* Bottom-right, so Canvas's selection menu above the node stays clear. */
-	bottom: -6px;
-	right: -6px;
+	left: var(--mapsidian-dot-left, 50%);
+	top: var(--mapsidian-dot-top, 50%);
+	transform: translate(-50%, var(--mapsidian-actions-offset)) scale(var(--zoom-multiplier, 1));
+	transform-origin: top center;
 	display: flex;
-	gap: 2px;
+	gap: 4px;
 	opacity: 0;
 	pointer-events: none;
 	transition: opacity 80ms ease-in;
@@ -209,23 +329,29 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 18px;
-	height: 18px;
+	width: 26px;
+	height: 26px;
 	border-radius: 50%;
 	background-color: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	color: var(--text-muted);
 	cursor: pointer;
-	box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
 }
 
 .mapsidian-point-action:hover {
 	color: var(--text-normal);
+	background-color: var(--background-modifier-hover);
 }
 
 .mapsidian-point-action svg {
-	width: 12px;
-	height: 12px;
+	width: 15px;
+	height: 15px;
+}
+
+/* The point's right-click menu: our entries are short, so give it some width. */
+.menu.mapsidian-point-menu {
+	min-width: 220px;
 }
 
 /* Only linked points show "turn back into dot". */
@@ -235,4 +361,41 @@
 
 .canvas-node.mapsidian-point.is-linked .mapsidian-point-action.is-unlink {
 	display: flex;
+}
+
+/*
+ * The note's name under a linked dot, like a label on a map. It sits below the
+ * dot, keeps a steady size on screen, and takes no clicks: it is a caption,
+ * not a control.
+ */
+.mapsidian-point-label {
+	position: absolute;
+	left: var(--mapsidian-dot-left, 50%);
+	top: var(--mapsidian-dot-top, 50%);
+	--mapsidian-label-offset: calc(var(--mapsidian-point-size, 16px) * var(--mapsidian-dot-scale) + 5px);
+	transform: translate(-50%, var(--mapsidian-label-offset)) scale(var(--zoom-multiplier, 1));
+	transform-origin: top center;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	line-height: 1.3;
+	color: var(--text-muted);
+	pointer-events: none;
+	user-select: none;
+}
+
+/* A linked point's symbol is twice the dot, so clear that as well; the label
+   sits under the symbol, and the buttons go under the label. */
+.canvas-node.mapsidian-point.is-linked .mapsidian-point-actions {
+	--mapsidian-actions-offset: calc(var(--mapsidian-point-size, 16px) * var(--mapsidian-dot-scale) + var(--mapsidian-actions-gap) + 20px);
+}
+
+/*
+ * Wall selection mode in the canvas's bottom bar: the pressed-in look of a tool
+ * marks whole-wall selection, while single parts is the plain state.
+ */
+.canvas-card-menu-button.mapsidian-wall-mode-button.is-active {
+	color: var(--interactive-accent);
 }

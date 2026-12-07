@@ -30,6 +30,8 @@ export interface CanvasNode {
 	unknownData?: Record<string, unknown>;
 	getData(): AllCanvasNodeData;
 	setData(data: AllCanvasNodeData, addHistory?: boolean): void;
+	/** Moves and resizes the node, updating its visible box as well. */
+	moveAndResize?(bounds: { x: number; y: number; width: number; height: number }): void;
 }
 
 export interface CanvasEdge {
@@ -43,8 +45,17 @@ export interface CanvasNodeInteractionLayer {
 	target: CanvasNode | null;
 }
 
+/**
+ * The canvas view as Obsidian's drag manager sees it: it calls `handleDrop`
+ * while an item is dragged over the view and when it is dropped there.
+ */
+export interface CanvasDropView {
+	file?: TFile | null;
+	handleDrop?(evt: DragEvent, draggable: unknown, isOver?: boolean): unknown;
+}
+
 export interface Canvas {
-	view?: { file?: TFile | null };
+	view?: CanvasDropView;
 	nodeInteractionLayer?: CanvasNodeInteractionLayer;
 	nodes: Map<string, CanvasNode>;
 	edges: Map<string, CanvasEdge>;
@@ -52,6 +63,10 @@ export interface Canvas {
 	readonly: boolean;
 	wrapperEl: HTMLElement;
 	canvasEl: HTMLElement;
+	/** Snapping chosen in the canvas menu; ignored when missing. */
+	options?: { snapToGrid: boolean; snapToObjects: boolean };
+	/** Removes the alignment guides currently drawn while dragging. */
+	clearSnapPoints?(): void;
 	cardMenuEl?: HTMLElement;
 	/** Centre of the viewport, in canvas coordinates. */
 	x: number;
@@ -62,6 +77,8 @@ export interface Canvas {
 	setData(data: CanvasData): void;
 	importData?(data: Pick<CanvasData, 'nodes' | 'edges'>, clearCanvas?: boolean): void;
 	createTextNode?(options: Record<string, unknown>): CanvasNode;
+	/** Takes one node off the canvas, with its edges. */
+	removeNode?(node: CanvasNode): void;
 	pushHistory?(data: CanvasData): void;
 	requestSave: (this: Canvas) => void;
 	posFromEvt(event: MouseEvent): Position;

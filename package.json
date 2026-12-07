@@ -1,6 +1,6 @@
 {
 	"name": "mapsidian",
-	"version": "0.1.0",
+	"version": "0.1.25",
 	"description": "An Obsidian plugin that extends Canvas with map-making tools.",
 	"main": "main.js",
 	"type": "module",

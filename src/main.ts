@@ -13,6 +13,7 @@ export default class MapSidianPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
+		this.applyStyleSettings();
 
 		this.tools = new ToolManager();
 		// The tool manager goes first so features can register tools in onload.
@@ -28,6 +29,7 @@ export default class MapSidianPlugin extends Plugin {
 	onunload() {
 		this.canvasManager?.unload();
 		for (const feature of this.features) feature.onunload?.();
+		document.body.style.removeProperty('--mapsidian-point-hit-pad');
 	}
 
 	async loadSettings() {
@@ -40,5 +42,13 @@ export default class MapSidianPlugin extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+	}
+
+	/** Pushes settings that styles.css reads as CSS variables. */
+	applyStyleSettings(): void {
+		document.body.style.setProperty(
+			'--mapsidian-point-hit-pad',
+			`${this.settings.pointHitPad}px`,
+		);
 	}
 }

@@ -20,6 +20,31 @@ export interface CanvasTool {
 	 */
 	onEmptySpacePointerDown?(canvas: Canvas, evt: PointerEvent): boolean;
 
+	/**
+	 * While this tool is active, presses on cards, borders and arrows do not
+	 * select them: the tool draws on the canvas, so picking something up by
+	 * mistake should be impossible. Use it for tools that only work on empty
+	 * space. An existing selection is cleared when the tool is switched on,
+	 * and if something still ends up selected the tool switches itself off.
+	 */
+	blocksSelection?: boolean;
+
+	/**
+	 * A press on a card, dot or wall also starts this tool's action, at that
+	 * place, instead of selecting what was pressed. Use it for a tool that has
+	 * to continue from something already drawn: a wall drawn on from the end of
+	 * another wall, or a border drawn over a card.
+	 */
+	startsOnNodes?: boolean;
+
+	/**
+	 * Spacing of the grid this tool works on, in canvas pixels. While the tool
+	 * is active the canvas shows that grid around the pointer as a hint, with
+	 * the nearest grid point highlighted. Return 0 (or leave this out) for no
+	 * hint.
+	 */
+	gridSpacing?(): number;
+
 	onActivate?(): void;
 	onDeactivate?(): void;
 }

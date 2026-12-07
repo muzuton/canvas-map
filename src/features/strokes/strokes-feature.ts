@@ -2,15 +2,16 @@ import type MapSidianPlugin from '../../main';
 import type { CanvasFeature } from '../feature';
 import type { CanvasTool } from '../../tools/tool';
 import type { Canvas, CanvasNode, Position } from '../../canvas/types';
-import { addNodeToCanvas } from '../../canvas/canvas-utils';
-import { createStrokeData } from './stroke-data';
-import { renderStroke } from './stroke-renderer';
+import { addNodeToCanvas, getNodeData, watchInteractionTarget } from '../../canvas/canvas-utils';
+import { createStrokeData, isStrokeData } from './stroke-data';
+import { renderStroke, STROKE_TARGET_CLASS } from './stroke-renderer';
+import { strokeHitDistance, strokeTouchesArea, type Area } from './stroke-hit';
+import { createStrokeDraft } from './stroke-draft';
 
 /** Minimum distance between recorded points, in canvas pixels. */
 const POINT_SPACING = 2;
 /** Upper bound per border, so a very long stroke cannot bloat the file. */
 const MAX_POINTS = 4000;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
  * Borders: freehand lines drawn on the canvas, like the outline of a region on
@@ -33,6 +34,8 @@ export class StrokesFeature implements CanvasFeature {
 		id: 'border',
 		name: 'Draw border',
 		icon: 'pencil',
+		// Drawing a border should never select what is already there.
+		blocksSelection: true,
 		onEmptySpacePointerDown: (canvas, evt) => {
 			if (canvas.readonly) return false;
 			this.startStroke(canvas, evt);
@@ -50,15 +53,74 @@ export class StrokesFeature implements CanvasFeature {
 		this.cancelStroke?.();
 	}
 
+	attachCanvas(canvas: Canvas): () => void {
+		const cleanups: (() => void)[] = [
+			// A border keeps its thickness and takes no arrows, like points and
+			// walls: hide the resize handles and connection points over a line.
+			watchInteractionTarget(canvas, isStrokeData, STROKE_TARGET_CLASS),
+		];
+
+		// A border's node box covers everything inside its outline, so a press
+		// inside it (or a selection dragged over it) would select the border
+		// together with the element that was meant. Only the line itself, with a
+		// small offset, selects it: after the gesture, the borders it did not
+		// touch are taken back out of the selection.
+		let pressedAt: Position | null = null;
+
+		const onPointerDown = (evt: PointerEvent) => {
+			pressedAt = evt.button === 0 && !canvas.readonly ? canvas.posFromEvt(evt) : null;
+		};
+
+		const onPointerUp = (evt: PointerEvent) => {
+			const from = pressedAt;
+			pressedAt = null;
+			if (!from || evt.button !== 0) return;
+			const area = areaBetween(from, canvas.posFromEvt(evt));
+			// Canvas applies the gesture's selection in its own handler; look again
+			// once it has, and once more after it has drawn that selection.
+			window.setTimeout(() => this.keepSelectionOnLines(canvas, area), 0);
+			window.requestAnimationFrame(() => this.keepSelectionOnLines(canvas, area));
+		};
+
+		canvas.wrapperEl.addEventListener('pointerdown', onPointerDown, { capture: true });
+		canvas.wrapperEl.addEventListener('pointerup', onPointerUp, { capture: true });
+		cleanups.push(() => {
+			canvas.wrapperEl.removeEventListener('pointerdown', onPointerDown, { capture: true });
+			canvas.wrapperEl.removeEventListener('pointerup', onPointerUp, { capture: true });
+		});
+
+		return () => cleanups.forEach((fn) => fn());
+	}
+
 	decorateNode(node: CanvasNode): void {
 		renderStroke(node);
+	}
+
+	/**
+	 * Deselects every border whose line is not within the hit offset of `area`.
+	 * A border selected by clicking its line stays selected; one that was only
+	 * inside the drag, or under the pointer's box, does not.
+	 */
+	private keepSelectionOnLines(canvas: Canvas, area: Area): void {
+		const selection = canvas.selection;
+		if (!selection?.size) return;
+		for (const element of Array.from(selection)) {
+			if (!('nodeEl' in element)) continue;
+			const data = getNodeData(element);
+			if (!isStrokeData(data)) continue;
+			// The same distance the invisible click copy of the line covers, so a
+			// border that was hit stays selected instead of being dropped again.
+			if (strokeTouchesArea(data, area, strokeHitDistance(data))) continue;
+			selection.delete(element);
+			element.nodeEl?.removeClass('is-selected', 'is-focused');
+		}
 	}
 
 	private startStroke(canvas: Canvas, evt: PointerEvent): void {
 		this.cancelStroke?.();
 
 		const { strokeWidth } = this.plugin.settings;
-		const draft = createDraft(canvas, strokeWidth);
+		const draft = createStrokeDraft(canvas, strokeWidth);
 		const points: Position[] = [canvas.posFromEvt(evt)];
 		let frame = 0;
 
@@ -110,64 +172,12 @@ export class StrokesFeature implements CanvasFeature {
 	}
 }
 
-interface StrokeDraft {
-	update(points: Position[]): void;
-	remove(): void;
-}
-
-/** The line shown while dragging, in canvas coordinates so it pans and zooms with the map. */
-function createDraft(canvas: Canvas, width: number): StrokeDraft {
-	const el = canvas.canvasEl.createDiv({ cls: 'mapsidian-stroke-draft' });
-	el.style.setProperty('--mapsidian-stroke-width', `${width}`);
-	const svg = document.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('preserveAspectRatio', 'none');
-	const path = document.createElementNS(SVG_NS, 'path');
-	svg.appendChild(path);
-	el.appendChild(svg);
-
+/** The rectangle between two canvas points; a click has no size. */
+function areaBetween(a: Position, b: Position): Area {
 	return {
-		update(points) {
-			const bounds = boundsOf(points);
-			el.style.transform = `translate(${bounds.x}px, ${bounds.y}px)`;
-			el.style.width = `${bounds.width}px`;
-			el.style.height = `${bounds.height}px`;
-			svg.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
-			path.setAttribute(
-				'd',
-				points
-					.map((point, index) => {
-						const x = round(point.x - bounds.x);
-						const y = round(point.y - bounds.y);
-						return `${index === 0 ? 'M' : 'L'}${x} ${y}`;
-					})
-					.join(' '),
-			);
-		},
-		remove() {
-			el.remove();
-		},
+		x: Math.min(a.x, b.x),
+		y: Math.min(a.y, b.y),
+		width: Math.abs(a.x - b.x),
+		height: Math.abs(a.y - b.y),
 	};
-}
-
-function boundsOf(points: Position[]): { x: number; y: number; width: number; height: number } {
-	let minX = Infinity;
-	let minY = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	for (const point of points) {
-		minX = Math.min(minX, point.x);
-		minY = Math.min(minY, point.y);
-		maxX = Math.max(maxX, point.x);
-		maxY = Math.max(maxY, point.y);
-	}
-	return {
-		x: Math.floor(minX),
-		y: Math.floor(minY),
-		width: Math.max(1, Math.ceil(maxX) - Math.floor(minX)),
-		height: Math.max(1, Math.ceil(maxY) - Math.floor(minY)),
-	};
-}
-
-function round(value: number): number {
-	return Math.round(value * 10) / 10;
 }

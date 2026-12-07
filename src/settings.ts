@@ -2,24 +2,30 @@ import { App, PluginSettingTab, Setting } from 'obsidian';
 import type MapSidianPlugin from './main';
 
 export interface MapSidianSettings {
-	/** Diameter of new points, in canvas pixels. */
-	pointSize: number;
+	/** Spacing of the point grid in canvas pixels, or 'off' for free placement. */
+	pointGrid: '20' | '40' | 'off';
+	/** Invisible click margin around a point's dot, in pixels. */
+	pointHitPad: number;
 	/** Colour of new points: '' for the theme accent, '1'–'6' for a canvas colour, or '#rrggbb'. */
 	pointColor: string;
-	/** Where a linked point opens its note. */
-	openLinksIn: 'tab' | 'split' | 'same';
 	/** Thickness of new borders, in canvas pixels. */
 	strokeWidth: number;
+	/** Thickness of new grid borders (walls), in canvas pixels. */
+	gridBorderWidth: number;
 	/** Colour of new borders: '' for the theme accent, '1'–'6' for a canvas colour, or '#rrggbb'. */
 	strokeColor: string;
+	/** How a press on a wall selects it: only that part, or the whole touching wall with its dots. */
+	wallSelection: 'parts' | 'connected';
 }
 
 export const DEFAULT_SETTINGS: MapSidianSettings = {
-	pointSize: 16,
+	pointGrid: '40',
+	pointHitPad: 10,
 	pointColor: '',
-	openLinksIn: 'tab',
 	strokeWidth: 3,
+	gridBorderWidth: 10,
 	strokeColor: '',
+	wallSelection: 'parts',
 };
 
 const COLOR_OPTIONS: Record<string, string> = {
@@ -47,16 +53,30 @@ export class MapSidianSettingTab extends PluginSettingTab {
 		new Setting(containerEl).setName('Points').setHeading();
 
 		new Setting(containerEl)
-			.setName('Point size')
-			.setDesc('Diameter of new points, in canvas pixels.')
+			.setName('Point grid')
+			.setDesc('Points snap to this grid when you add or drag them. Off places them wherever you drop them.')
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions({ '40': '40 px', '20': '20 px', off: 'Off' })
+					.setValue(this.plugin.settings.pointGrid)
+					.onChange(async (value) => {
+						this.plugin.settings.pointGrid = value as MapSidianSettings['pointGrid'];
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName('Click area')
+			.setDesc('Invisible margin around a dot that still counts as a click on it, in pixels.')
 			.addSlider((slider) =>
 				slider
-					.setLimits(6, 64, 2)
-					.setValue(this.plugin.settings.pointSize)
+					.setLimits(0, 30, 1)
+					.setValue(this.plugin.settings.pointHitPad)
 					.setDynamicTooltip()
 					.onChange(async (value) => {
-						this.plugin.settings.pointSize = value;
+						this.plugin.settings.pointHitPad = value;
 						await this.plugin.saveSettings();
+						this.plugin.applyStyleSettings();
 					}),
 			);
 
@@ -90,6 +110,20 @@ export class MapSidianSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName('Grid border thickness')
+			.setDesc('Thickness of the walls drawn with the grid border tool, in canvas pixels.')
+			.addSlider((slider) =>
+				slider
+					.setLimits(2, 24, 1)
+					.setValue(this.plugin.settings.gridBorderWidth)
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.gridBorderWidth = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
 			.setName('Border color')
 			.setDesc('Color of new borders. You can change a border later with the canvas color picker.')
 			.addDropdown((dropdown) =>
@@ -98,19 +132,6 @@ export class MapSidianSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.strokeColor)
 					.onChange(async (value) => {
 						this.plugin.settings.strokeColor = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName('Open linked notes in')
-			.setDesc('Where a note opens when you click a linked point. Hold Ctrl or Cmd while clicking to open it to the side.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOptions({ tab: 'New tab', split: 'Split to the side', same: 'Same tab (replaces the canvas)' })
-					.setValue(this.plugin.settings.openLinksIn)
-					.onChange(async (value) => {
-						this.plugin.settings.openLinksIn = value as MapSidianSettings['openLinksIn'];
 						await this.plugin.saveSettings();
 					}),
 			);
