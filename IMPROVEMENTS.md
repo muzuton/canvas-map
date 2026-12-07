@@ -6,6 +6,8 @@ complete enough to understand the change without reading the code.
 
 ## 2026-12-07
 
+- Renamed the plugin to **Canvas Map** (id `canvas-map`, version 0.1.26), because Obsidian's community directory rejects names containing "-sidian"; the `mapsidian` key in `.canvas` files and the CSS class names are unchanged, so existing canvases keep working, but the plugin folder must be renamed to `canvas-map` and the plugin re-enabled.
+
 - Made zooming and panning a big canvas cheap again: a save of the viewport (Canvas saves on every zoom step) now only redraws once the gesture settles instead of once per step, and nodes whose data did not change since their last draw are skipped, so a 400 KB map no longer stalls while the map is zoomed.
 
 - Shortened the label under a linked dot to the first 10 characters of the note's name plus `…`, so the labels of dots standing a grid step apart no longer run into each other; the dot's tooltip still shows the full name.

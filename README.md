@@ -1,6 +1,6 @@
-# MapSidian
+# Canvas Map
 
-MapSidian is an Obsidian plugin that extends the core **Canvas** with map-making tools: **points** that can link to your notes, and **borders** for drawing regions — freehand, or walls snapped to the point grid. Planned features include maps of the `.md` notes in your vault.
+Canvas Map is an Obsidian plugin that extends the core **Canvas** with map-making tools: **points** that can link to your notes, and **borders** for drawing regions — freehand, or walls snapped to the point grid. Planned features include maps of the `.md` notes in your vault.
 
 ## Features
 
@@ -18,13 +18,13 @@ While **Place points** or **Draw grid border** is on, hovering the canvas shows 
 
 Small round markers you can place anywhere on a canvas.
 
-- **Place points** tool (dot icon in the toolbar): click empty canvas space to drop points. Press **Escape** to stop. New points snap to a 40 × 40 px grid by default, so they line up; the dot's **centre** sits on the grid point, so dots sit exactly where grid border walls meet. Two dots never share a spot: a dot dropped on a taken grid point, or dragged onto one, moves to the nearest free point beside it. **Settings → MapSidian → Point grid** switches it to 20 px or off.
+- **Place points** tool (dot icon in the toolbar): click empty canvas space to drop points. Press **Escape** to stop. New points snap to a 40 × 40 px grid by default, so they line up; the dot's **centre** sits on the grid point, so dots sit exactly where grid border walls meet. Two dots never share a spot: a dot dropped on a taken grid point, or dragged onto one, moves to the nearest free point beside it. **Settings → Canvas Map → Point grid** switches it to 20 px or off.
 - **Add point at center of view** command.
 - A point has an invisible click area around its dot, so you can click slightly next to one; its size is the **Click area** setting.
 - Drag a point while a grid is on and it snaps to the grid when you drop it. Points snap by their centre, so a dot placed by an older build is re-centred on the grid the first time you drag it. Obsidian's alignment guides are off during that drag, so they cannot pull the point off the grid.
 - **Drag a selection** — dots, walls and anything else together — and only the dots and grid walls are rearranged: each dot goes to its nearest grid point and each wall to the nearest grid line, alone or in the group, while freehand borders, cards and images keep the position they were dropped at. With the point grid off, dots stay free but walls still snap to their 40 px grid.
 - Points keep their size and shape (no resizing). When you zoom out, they shrink more slowly than the map, so they stay visible, like markers on a map.
-- Color them with the core color picker, like any card. Points have a fixed size; the default color is under **Settings → MapSidian**.
+- Color them with the core color picker, like any card. Points have a fixed size; the default color is under **Settings → Canvas Map**.
 
 ### Linking a point to a note
 
@@ -41,7 +41,7 @@ Small round markers you can place anywhere on a canvas.
 
 - **Draw border** tool (pencil icon in the toolbar): drag on empty canvas space to draw a freehand line, like the outline of a region on a map. Release to finish; **Escape** switches the tool off (and cancels a border you are still drawing).
 - A border is not a canvas edge: it does not connect nodes and never turns into an arrow.
-- Select a border to move or delete it like a card, and color it with the core color picker. Default thickness and color are under **Settings → MapSidian**.
+- Select a border to move or delete it like a card, and color it with the core color picker. Default thickness and color are under **Settings → Canvas Map**.
 - Only the line itself is clickable — with a wide invisible margin around it, so a thin line is easy to hit — and only the line selects it. The area inside a large border stays usable, and selecting something inside a border does not select the border with it.
 - Borders have no resize handles and no connection points, so they keep their thickness and no arrow can be attached to them.
 
@@ -55,12 +55,12 @@ Small round markers you can place anywhere on a canvas.
 - Grid borders are always kept behind the dots, whichever was drawn first, so a dot can sit on a wall and stays readable and clickable there.
 - No two walls lie on top of each other: when a wall is drawn or dragged onto another one on the same grid line, the shorter of the two is deleted and the longer one stays.
 - Like dots, walls have no resize handles and no connection points, so they keep their thickness and no arrow can be attached to them.
-- New walls are 10 px thick by default; change that with **Settings → MapSidian → Grid border thickness**. They use the border color.
+- New walls are 10 px thick by default; change that with **Settings → Canvas Map → Grid border thickness**. They use the border color.
 - All runs from one drag are a single undo step.
 
 ## File format
 
-MapSidian keeps `.canvas` files valid [JSON Canvas](https://jsoncanvas.org). Its nodes are normal nodes with one extra `mapsidian` key, which core Canvas ignores but keeps when it saves. A point looks like this:
+Canvas Map keeps `.canvas` files valid [JSON Canvas](https://jsoncanvas.org). Its nodes are normal nodes with one extra `mapsidian` key, which core Canvas ignores but keeps when it saves. A point looks like this:
 
 ```json
 {"id":"9f2c4e1a7b3d5f60","type":"text","text":"","x":-48,"y":-48,"width":16,"height":16,"color":"4","mapsidian":{"type":"point","v":1,"size":16}}
@@ -90,8 +90,8 @@ Without the plugin the file still opens in core Canvas; a point just shows as a 
 - Node.js 18 or later.
 - `npm install`, then `npm run dev` to rebuild `main.js` on every change.
 - `npm run build` for a production build, `npm run lint` to lint.
-- To try it, copy or symlink `main.js`, `manifest.json` and `styles.css` into `<Vault>/.obsidian/plugins/mapsidian/`, reload Obsidian, and enable **MapSidian** under **Settings → Community plugins**.
-- While iterating, bump `version` in `manifest.json` (and `package.json`) for every build — 0.1.1, 0.1.2, … — so the version shown under **Settings → Community plugins** says which build is loaded. A release keeps its version for good: the GitHub release tag must be exactly the `manifest.json` version, with no leading `v`, and an already-published version can never be reused. Current build: `0.1.25`.
+- To try it, copy or symlink `main.js`, `manifest.json` and `styles.css` into `<Vault>/.obsidian/plugins/canvas-map/`, reload Obsidian, and enable **Canvas Map** under **Settings → Community plugins**.
+- While iterating, bump `version` in `manifest.json` (and `package.json`) for every build — 0.1.1, 0.1.2, … — so the version shown under **Settings → Community plugins** says which build is loaded. A release keeps its version for good: the GitHub release tag must be exactly the `manifest.json` version, with no leading `v`, and an already-published version can never be reused. Current build: `0.1.26`.
 
 ### Code layout
 

@@ -355,7 +355,7 @@ export class PointsFeature implements CanvasFeature {
 				canvasPath,
 			).open();
 		} catch (error) {
-			console.error('MapSidian: could not open the note picker', error);
+			console.error('Canvas Map: could not open the note picker', error);
 			new Notice('Could not open the note picker. See the developer console.');
 		}
 	}

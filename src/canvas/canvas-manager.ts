@@ -96,7 +96,7 @@ export class CanvasManager {
 				const cleanup = feature.attachCanvas?.(canvas);
 				if (cleanup) cleanups.push(cleanup);
 			} catch (e) {
-				console.error(`MapSidian: feature "${feature.id}" failed to attach`, e);
+				console.error(`Canvas Map: feature "${feature.id}" failed to attach`, e);
 			}
 		}
 
@@ -178,7 +178,7 @@ export class CanvasManager {
 				try {
 					feature.decorateNode?.(node);
 				} catch (e) {
-					console.error(`MapSidian: feature "${feature.id}" failed to decorate a node`, e);
+					console.error(`Canvas Map: feature "${feature.id}" failed to decorate a node`, e);
 				}
 			}
 			this.drawn.set(node, { el: node.nodeEl, key, generation: this.generation });
