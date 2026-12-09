@@ -41,10 +41,9 @@ export function renderStroke(node: CanvasNode): void {
 	// Canvas colours a card itself; the line has to paint its own.
 	applyNodeColor(nodeEl, data);
 	// Walls stay behind the dots: a point on a wall must stay visible and
-	// clickable, and Canvas stacks nodes in DOM order.
-	const grid = isGridStrokeData(data);
-	nodeEl.toggleClass(GRID_STROKE_CLASS, grid);
-	if (grid) keepBehindPoints(nodeEl);
+	// clickable, and Canvas stacks nodes in DOM order. The canvas manager
+	// reorders all walls in one go after each pass (keepWallsBehindPoints).
+	nodeEl.toggleClass(GRID_STROKE_CLASS, isGridStrokeData(data));
 	if (!box) return;
 
 	let svg = box.querySelector<SVGSVGElement>(`svg.${SVG_CLASS}`);
@@ -91,17 +90,23 @@ function ensurePath(svg: SVGSVGElement, className: string, first: boolean): SVGP
 }
 
 /**
- * Moves a wall's element below the first dot that is painted after it. Only
- * touches the DOM when a point really is in front, so it is cheap to repeat.
+ * Moves every wall element that is painted after a dot to just before the
+ * first dot, so no dot is ever under a wall. One scan of the canvas's node
+ * elements, whatever the number of walls, and the DOM is only touched where a
+ * wall really is in front of a dot.
  */
-function keepBehindPoints(nodeEl: HTMLElement): void {
-	const parent = nodeEl.parentElement;
-	if (!parent) return;
-	for (const child of Array.from(parent.children)) {
-		if (child === nodeEl) return;
-		if (child.classList.contains('canvas-node') && child.classList.contains(POINT_CLASS)) {
-			parent.insertBefore(nodeEl, child);
-			return;
+export function keepWallsBehindPoints(container: HTMLElement): void {
+	let firstPoint: Element | null = null;
+	const misplaced: Element[] = [];
+	for (const child of Array.from(container.children)) {
+		const classes = child.classList;
+		if (!classes.contains('canvas-node')) continue;
+		if (!firstPoint) {
+			if (classes.contains(POINT_CLASS)) firstPoint = child;
+		} else if (classes.contains(GRID_STROKE_CLASS)) {
+			misplaced.push(child);
 		}
 	}
+	if (!firstPoint) return;
+	for (const wall of misplaced) container.insertBefore(wall, firstPoint);
 }

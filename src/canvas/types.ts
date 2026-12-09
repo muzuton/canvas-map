@@ -71,7 +71,13 @@ export interface Canvas {
 	/** Centre of the viewport, in canvas coordinates. */
 	x: number;
 	y: number;
+	/**
+	 * Zoom as a power of two: 0 is 100 %, -1 is 50 %. Canvas sets it with
+	 * `scale = Math.pow(2, zoom)` when it updates the viewport (app.js).
+	 */
 	zoom: number;
+	/** The on-screen scale factor, 2 ** zoom (1 = 100 %). */
+	scale?: number;
 
 	getData(): CanvasData;
 	setData(data: CanvasData): void;

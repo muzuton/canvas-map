@@ -399,3 +399,26 @@
 .canvas-card-menu-button.mapsidian-wall-mode-button.is-active {
 	color: var(--interactive-accent);
 }
+
+/*
+ * Zoomed out far, the map drops the details that cannot be read at that size
+ * anyway: labels, hover buttons, the note symbol inside a linked dot, the
+ * outline ring around a dot, and the invisible wide click copy of each wall.
+ * Fewer things to lay out and paint keeps zooming smooth on a big map, and the
+ * map reads more cleanly from far away. A linked dot keeps its larger size, so
+ * it still stands out from a plain dot, and a selected dot keeps its ring.
+ *
+ * `mod-zoomed-out` is Canvas's own class: it puts it on the canvas wrapper on
+ * every viewport update, when the zoom is at or below -1.7 (a scale of about
+ * 31 %), and uses it to simplify its own cards. Following it costs no script.
+ */
+.mod-zoomed-out .mapsidian-point-label,
+.mod-zoomed-out .mapsidian-point-actions,
+.mod-zoomed-out .mapsidian-point-dot svg,
+.mod-zoomed-out .mapsidian-stroke-hit {
+	display: none;
+}
+
+.mod-zoomed-out .mapsidian-point-dot {
+	box-shadow: none;
+}

@@ -4,6 +4,12 @@ What changed in MapSidian, newest date first. One bullet per step, in the order
 the work was done. Add a dated section for each session; keep bullets short but
 complete enough to understand the change without reading the code.
 
+## 2026-12-09
+
+- Made zooming out and back in on a big map much lighter: Canvas only keeps the nodes in view on the page, so zooming adds and removes hundreds of node elements; each added element used to throw away the whole drawing cache and redraw every node of the map once per frame. Now only the elements Canvas just added are drawn, and elements leaving the view cause no work at all.
+- Replaced the per-wall "keep behind the dots" check (one scan of all nodes for each wall, so walls × nodes per pass) with one scan per pass that moves all misplaced walls at once; the plugin's own reordering no longer schedules another redraw.
+- Added a zoomed-out view: when Canvas itself switches to its zoomed-out mode (its own `mod-zoomed-out` class on the canvas wrapper, set at zoom -1.7, about 31 %), the map hides dot labels, hover buttons, the note symbol in linked dots (they stay larger than plain dots), the outline ring around dots and the invisible wide click copy of walls, so there is less to draw and the map reads more cleanly from far away. Pure CSS, no script runs while zooming. (A first version with its own 50 % check listened to the wrong save call: Canvas saves the viewport through the workspace layout, not the canvas file save, so the class never came off again.)
+
 ## 2026-12-07
 
 - Renamed the plugin to **Canvas Map** (id `canvas-map`, version 0.1.26), because Obsidian's community directory rejects names containing "-sidian"; the `mapsidian` key in `.canvas` files and the CSS class names are unchanged, so existing canvases keep working, but the plugin folder must be renamed to `canvas-map` and the plugin re-enabled.
